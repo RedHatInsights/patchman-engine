@@ -44,13 +44,6 @@ var AdvisoryDetailGauge = prometheus.NewGauge(prometheus.GaugeOpts{
 	Name:      "advisory_detail_cache_size",
 })
 
-var AdvisoryAccountDataCnt = prometheus.NewCounterVec(prometheus.CounterOpts{
-	Help:      "How many requests hit/miss advisory_account_data",
-	Namespace: metrics.Namespace,
-	Subsystem: metrics.SubsystemManager,
-	Name:      "advisory_account_data_cache",
-}, []string{metrics.LabelType})
-
 var PackageAccountDataCnt = prometheus.NewCounterVec(prometheus.CounterOpts{
 	Help:      "How many requests hit/miss package_account_data",
 	Namespace: metrics.Namespace,
@@ -61,7 +54,7 @@ var PackageAccountDataCnt = prometheus.NewCounterVec(prometheus.CounterOpts{
 // Create and configure Prometheus middleware to expose metrics
 func Prometheus() *ginprometheus.Prometheus {
 	prometheus.MustRegister(serviceErrorCnt, requestDurations, callerSourceCnt,
-		AdvisoryDetailCnt, AdvisoryDetailGauge, AdvisoryAccountDataCnt, PackageAccountDataCnt)
+		AdvisoryDetailCnt, AdvisoryDetailGauge, PackageAccountDataCnt)
 
 	p := ginprometheus.NewPrometheus(metrics.Namespace)
 	p.MetricsPath = utils.CoreCfg.MetricsPath
