@@ -17,7 +17,7 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-var lockUsers = []string{"listener", "evaluator", "manager", "vmaas_sync"}
+var lockUsers = []string{"listener", "evaluator", "manager", "vmaas_sync", "aggregator"}
 
 const activeAppSessionsWhere = `usename = ANY($1) AND pid <> pg_backend_pid()`
 
