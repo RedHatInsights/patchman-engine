@@ -17,6 +17,12 @@
     "platformAutomerge": true
   },
   "packageRules": [
+    {
+      "description": "Pin local postgres until 18.7+ lands in RHEL10/COPR client packages",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["docker.io/library/postgres", "postgres"],
+      "allowedVersions": "<=18.6"
+    }
   ],
   "gomod": {
     "packageRules": [
