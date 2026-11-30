@@ -29,6 +29,21 @@ func dumpSchema() ([]byte, error) {
 	return cmd.Output()
 }
 
+// normalizeSchemaDump drops internal pg_attver options that older pg_dump clients emit
+// when dumping a newer PostgreSQL 18.7+ server. Those values differ between migrated and
+// from-scratch schemas and are not part of the application DDL.
+func normalizeSchemaDump(dump []byte) []string {
+	lines := strings.SplitAfter(string(dump), "\n")
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		if strings.Contains(line, "SET (pg_attver=") {
+			continue
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
 func writeTemp(dir, filename string, data []byte) {
 	file, err := os.CreateTemp(dir, filename)
 	if err != nil {
@@ -80,8 +95,8 @@ func TestSchemaCompatiblity(t *testing.T) {
 	fromScratch, err := dumpSchema()
 	assert.NoError(t, err)
 
-	migratedLines := strings.SplitAfter(string(migrated), "\n")
-	scratchLines := strings.SplitAfter(string(fromScratch), "\n")
+	migratedLines := normalizeSchemaDump(migrated)
+	scratchLines := normalizeSchemaDump(fromScratch)
 
 	diff, err := difflib.GetUnifiedDiffString(difflib.UnifiedDiff{A: migratedLines, B: scratchLines})
 	assert.NoError(t, err)
@@ -92,6 +107,17 @@ func TestSchemaCompatiblity(t *testing.T) {
 		writeTemp("/tmp", "schema-2-fromscratch.*.dump", fromScratch)
 	}
 	assert.Equal(t, 0, len(diff))
+}
+
+func TestNormalizeSchemaDumpDropsPgAttver(t *testing.T) {
+	dump := []byte("CREATE TABLE t (id int);\n" +
+		"ALTER TABLE ONLY public.t ALTER COLUMN id SET (pg_attver=123);\n" +
+		"ALTER TABLE ONLY public.t ALTER COLUMN name SET (fillfactor=0.5);\n")
+	got := normalizeSchemaDump(dump)
+	assert.Equal(t, []string{
+		"CREATE TABLE t (id int);\n",
+		"ALTER TABLE ONLY public.t ALTER COLUMN name SET (fillfactor=0.5);\n",
+	}, got)
 }
 
 // checks that all migrations succeed without creating cyndi user or inventory.hosts table
