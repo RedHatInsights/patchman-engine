@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -29,6 +30,13 @@ func dumpSchema() ([]byte, error) {
 	return cmd.Output()
 }
 
+// pg_attver is a Postgres-internal column version that differs between dumps.
+var pgAttverRe = regexp.MustCompile(`SET \(pg_attver=\d+,?`)
+
+func stripPgAttver(dump string) string {
+	return pgAttverRe.ReplaceAllString(dump, "SET (")
+}
+
 func writeTemp(dir, filename string, data []byte) {
 	file, err := os.CreateTemp(dir, filename)
 	if err != nil {
@@ -39,6 +47,16 @@ func writeTemp(dir, filename string, data []byte) {
 		utils.LogError(err)
 	}
 	file.Close()
+}
+
+func TestStripPgAttver(t *testing.T) {
+	in := "ALTER COLUMN name SET (pg_attver=70145712);\n" +
+		"ALTER COLUMN c SET (pg_attver=7, n_distinct=5);\n" +
+		"COMMENT ON COLUMN public.foo.bar IS 'pg_attver=70145712';\n"
+	got := stripPgAttver(in)
+	assert.Equal(t, "ALTER COLUMN name SET ();\n"+
+		"ALTER COLUMN c SET ( n_distinct=5);\n"+
+		"COMMENT ON COLUMN public.foo.bar IS 'pg_attver=70145712';\n", got)
 }
 
 func TestSchemaCompatiblity(t *testing.T) {
@@ -80,8 +98,8 @@ func TestSchemaCompatiblity(t *testing.T) {
 	fromScratch, err := dumpSchema()
 	assert.NoError(t, err)
 
-	migratedLines := strings.SplitAfter(string(migrated), "\n")
-	scratchLines := strings.SplitAfter(string(fromScratch), "\n")
+	migratedLines := strings.SplitAfter(stripPgAttver(string(migrated)), "\n")
+	scratchLines := strings.SplitAfter(stripPgAttver(string(fromScratch)), "\n")
 
 	diff, err := difflib.GetUnifiedDiffString(difflib.UnifiedDiff{A: migratedLines, B: scratchLines})
 	assert.NoError(t, err)
