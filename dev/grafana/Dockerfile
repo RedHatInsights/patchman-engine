@@ -1,4 +1,4 @@
-FROM grafana/grafana:13.3.1
+FROM grafana/grafana:13.3.2
 
 USER root
 RUN apk add --no-cache python3 py3-yaml
