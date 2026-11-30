@@ -3,6 +3,7 @@ package database
 import (
 	"app/base/utils"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -28,6 +29,15 @@ var testCases = []map[int64][]string{
 		"00000000-0000-0000-0000-999999999999"}},
 	{nAll: nil},
 	{nAll: {}},
+}
+
+func TestNow(t *testing.T) {
+	utils.SkipWithoutDB(t)
+	Configure()
+
+	got, err := Now(TestDB())
+	assert.NoError(t, err)
+	assert.WithinDuration(t, time.Now(), got, time.Minute)
 }
 
 func TestApplyInventoryWorkspaceFilter(t *testing.T) {

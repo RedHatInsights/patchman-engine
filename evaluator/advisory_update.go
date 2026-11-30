@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"app/base"
+	"app/base/database"
 	"app/base/models"
 	"app/base/mqueue"
 	"app/base/types"
@@ -46,11 +47,16 @@ func publishAdvisoryUpdates(system *models.SystemPlatformV2, advisoriesByName ex
 		return nil
 	}
 
+	// Use the database server time to ensure consistency across pods
+	producedAt, err := database.Now(database.DB(base.Context))
+	if err != nil {
+		return errors.Wrap(err, "reading database time")
+	}
 	event := mqueue.AdvisoryUpdateEvent{
 		RhAccountID: system.Inventory.RhAccountID,
 		WorkspaceID: system.Inventory.WorkspaceID,
 		AdvisoryIDs: advisoryIDs,
-		ProducedAt:  types.Rfc3339TimestampWithZ(time.Now()),
+		ProducedAt:  types.Rfc3339TimestampWithZ(producedAt),
 	}
 	if err := mqueue.SendMessages(base.Context, advisoryUpdatePublisher, &mqueue.AdvisoryUpdateEvents{event}); err != nil {
 		return errors.Wrap(err, "writing advisory update events")

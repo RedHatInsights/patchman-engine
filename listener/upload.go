@@ -498,7 +498,12 @@ func workspaceMoveEvents(tx *gorm.DB, accountID int, systemID int64, oldWorkspac
 	if len(advisoryIDs) == 0 {
 		return nil, nil
 	}
-	now := types.Rfc3339TimestampWithZ(time.Now())
+	// Use the database server time to ensure consistency across pods
+	dbNow, err := database.Now(tx)
+	if err != nil {
+		return nil, base.WrapFatalDBError(err, "reading database time")
+	}
+	now := types.Rfc3339TimestampWithZ(dbNow)
 	return mqueue.AdvisoryUpdateEvents{
 		{
 			RhAccountID: accountID,

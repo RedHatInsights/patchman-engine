@@ -57,6 +57,9 @@ func TestCreateAdvisoryUpdateEvent(t *testing.T) {
 }
 
 func TestPublishAdvisoryUpdates(t *testing.T) {
+	utils.SkipWithoutDB(t)
+	core.SetupTestEnvironment()
+
 	mockWriter := mqueue.MockKafkaWriter{}
 	advisoryUpdatePublisher = &mockWriter
 
