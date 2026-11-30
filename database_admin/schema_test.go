@@ -117,6 +117,7 @@ func TestNormalizeSchemaDumpDropsPgAttver(t *testing.T) {
 	assert.Equal(t, []string{
 		"CREATE TABLE t (id int);\n",
 		"ALTER TABLE ONLY public.t ALTER COLUMN name SET (fillfactor=0.5);\n",
+		"",
 	}, got)
 }
 
