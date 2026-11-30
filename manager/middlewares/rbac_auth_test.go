@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -14,11 +15,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// withRbacServer points the RBAC middleware at a fake RBAC that grants full access and records request headers.
+// trustServerCA makes the RBAC client trust srv's certificate and rebuilds the shared client on the next RBAC().
+func trustServerCA(t *testing.T, srv *httptest.Server) {
+	caPath := filepath.Join(t.TempDir(), "ca.crt")
+	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
+	require.NoError(t, os.WriteFile(caPath, caPEM, 0o600))
+	utils.CoreCfg.RbacCACert = caPath
+	httpClient, httpOnce = &http.Client{}, sync.Once{}
+	t.Cleanup(func() { httpClient, httpOnce = &http.Client{}, sync.Once{} })
+}
+
+// withRbacServer points the RBAC middleware at a fake TLS RBAC that grants full access and records request headers.
 func withRbacServer(t *testing.T, authenticated bool, issuer string) (*http.Header, *int) {
 	headers := &http.Header{}
 	calls := new(int)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		*calls++
 		*headers = r.Header.Clone()
 		_, _ = w.Write([]byte(`{"data":[{"permission":"patch:*:*"},{"permission":"inventory:*:*"}]}`))
@@ -31,6 +42,7 @@ func withRbacServer(t *testing.T, authenticated bool, issuer string) (*http.Head
 	utils.CoreCfg.KesselAuthOIDCIssuer = issuer
 	utils.CoreCfg.KesselAuthClientID = "client-id"
 	utils.CoreCfg.KesselAuthClientSecret = "client-secret"
+	trustServerCA(t, srv)
 	return headers, calls
 }
 
@@ -90,22 +102,38 @@ func TestRBACAndKesselShareCredentials(t *testing.T) {
 	assert.Same(t, first, credentials)
 }
 
-func TestRbacTLSConfigTrustsCA(t *testing.T) {
+func TestRbacTransportTrustsCA(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
-	caPath := filepath.Join(t.TempDir(), "ca.crt")
-	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
-	require.NoError(t, os.WriteFile(caPath, caPEM, 0o600))
+	resetKesselAuth(t)
+	trustServerCA(t, srv)
 
-	orig := utils.CoreCfg.RbacCACert
-	defer func() { utils.CoreCfg.RbacCACert = orig }()
-	utils.CoreCfg.RbacCACert = caPath
-
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: rbacTLSConfig()}}
+	transport := rbacTransport()
+	assert.NotZero(t, transport.TLSHandshakeTimeout, "default transport settings are kept")
+	client := &http.Client{Transport: transport}
 	res, err := client.Get(srv.URL)
 	require.NoError(t, err)
 	res.Body.Close()
 	assert.Equal(t, http.StatusOK, res.StatusCode)
+}
+
+func TestRBACAuthenticatedEmptyTokenFailsClosed(t *testing.T) {
+	oidc := newOIDCServer(t, "")
+	_, calls := withRbacServer(t, true, oidc.URL)
+
+	w := serveRBAC()
+	assert.Equal(t, http.StatusBadGateway, w.Code)
+	assert.Equal(t, 0, *calls)
+}
+
+func TestRBACAuthenticatedRequiresHTTPS(t *testing.T) {
+	resetKesselAuth(t)
+	utils.CoreCfg.RbacAuthenticated = true
+	utils.CoreCfg.RbacAddress = "http://rbac.example"
+	assert.Panics(t, func() { RBAC() })
+
+	utils.CoreCfg.RbacAuthenticated = false
+	assert.NotPanics(t, func() { RBAC() })
 }

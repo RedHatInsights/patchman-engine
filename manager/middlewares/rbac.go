@@ -58,7 +58,7 @@ func makeClient(identity, bearer string) *api.Client {
 	}
 }
 
-func rbacTLSConfig() *tls.Config {
+func rbacTransport() *http.Transport {
 	pem, err := os.ReadFile(utils.CoreCfg.RbacCACert)
 	if err != nil {
 		panic(fmt.Sprintf("failed to read RBAC CA certificate %s: %v", utils.CoreCfg.RbacCACert, err))
@@ -70,7 +70,10 @@ func rbacTLSConfig() *tls.Config {
 	if !pool.AppendCertsFromPEM(pem) {
 		panic(fmt.Sprintf("no certificates found in RBAC CA certificate %s", utils.CoreCfg.RbacCACert))
 	}
-	return &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+	// clone to keep the default proxy, dial and handshake timeouts
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+	return transport
 }
 
 // for short lists like that is slice.Contains() faster than map lookup _, ok := map[key]
@@ -127,7 +130,8 @@ func checkPermissions(access *rbac.AccessPagination, handlerName, method string)
 func isAccessGranted(c *gin.Context, bearer string) bool {
 	client := makeClient(c.GetHeader("x-rh-identity"), bearer)
 	access := rbac.AccessPagination{}
-	res, err := client.Request(&base.Context, http.MethodGet, rbacURL, nil, &access)
+	ctx := c.Request.Context()
+	res, err := client.Request(&ctx, http.MethodGet, rbacURL, nil, &access)
 	if res != nil && res.Body != nil {
 		defer res.Body.Close()
 	}
@@ -209,9 +213,12 @@ func RBAC() gin.HandlerFunc {
 
 	rbacURL = utils.FailIfEmpty(utils.CoreCfg.RbacAddress, "RBAC_ADDRESS (or Clowder v2 dependency rbac/service)") +
 		base.RBACApiPrefix + "/access/?application=patch,inventory,content-sources"
+	if utils.CoreCfg.RbacAuthenticated && !strings.HasPrefix(utils.CoreCfg.RbacAddress, "https://") {
+		panic("authenticated RBAC endpoint must use https: " + utils.CoreCfg.RbacAddress)
+	}
 	httpOnce.Do(func() {
 		if utils.CoreCfg.RbacCACert != "" {
-			httpClient = &http.Client{Transport: &http.Transport{TLSClientConfig: rbacTLSConfig()}}
+			httpClient = &http.Client{Transport: rbacTransport()}
 		}
 		httpClient = telemetry.InstrumentHTTPClient(httpClient)
 	})
@@ -221,7 +228,7 @@ func RBAC() gin.HandlerFunc {
 		if utils.CoreCfg.RbacAuthenticated {
 			var err error
 			// fail closed: never call an authenticated RBAC endpoint without the bearer
-			if bearer, err = getBearerToken(c); err != nil {
+			if bearer, err = getBearerToken(c.Request.Context()); err != nil {
 				utils.LogError("err", err, "Failed to get token for authenticated RBAC endpoint")
 				serviceErrorCnt.WithLabelValues("rbac", strconv.Itoa(http.StatusBadGateway)).Inc()
 				c.AbortWithStatusJSON(http.StatusBadGateway, utils.ErrorResponse{Error: "Communication with RBAC failed"})

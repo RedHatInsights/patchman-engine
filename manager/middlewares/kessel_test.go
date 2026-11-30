@@ -2,10 +2,14 @@ package middlewares
 
 import (
 	"app/base/utils"
+	"context"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -144,11 +148,13 @@ func resetKesselAuth(t *testing.T) {
 	orig := utils.CoreCfg
 	credentialsMu.Lock()
 	origCreds := credentials
-	credentials = nil
+	credentials, discoveryErr, discoveryFailedAt = nil, nil, time.Time{}
 	credentialsMu.Unlock()
 	t.Cleanup(func() {
 		utils.CoreCfg = orig
-		credentials = origCreds
+		credentialsMu.Lock()
+		credentials, discoveryErr, discoveryFailedAt = origCreds, nil, time.Time{}
+		credentialsMu.Unlock()
 	})
 }
 
@@ -266,4 +272,52 @@ func mockClient(t *testing.T) (kesselv2.KesselInventoryServiceClient, *grpc.Clie
 		t.Fail()
 	}
 	return kesselv2.NewKesselInventoryServiceClient(conn), conn
+}
+
+func TestGetCredentialsSharesDiscoveryAndFailure(t *testing.T) {
+	resetKesselAuth(t)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		time.Sleep(100 * time.Millisecond)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	utils.CoreCfg.KesselAuthOIDCIssuer = srv.URL
+	utils.CoreCfg.KesselAuthClientID = "client-id"
+	utils.CoreCfg.KesselAuthClientSecret = "client-secret"
+
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := getCredentials(t.Context())
+			assert.Error(t, err)
+		}()
+	}
+	wg.Wait()
+	assert.EqualValues(t, 1, hits.Load(), "concurrent callers share one discovery attempt")
+
+	_, err := getCredentials(t.Context())
+	assert.Error(t, err)
+	assert.EqualValues(t, 1, hits.Load(), "no retry within discoveryRetryDelay")
+}
+
+func TestGetCredentialsHonorsCallerContext(t *testing.T) {
+	resetKesselAuth(t)
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) { <-release }))
+	defer srv.Close()
+	defer close(release)
+	utils.CoreCfg.KesselAuthOIDCIssuer = srv.URL
+	utils.CoreCfg.KesselAuthClientID = "client-id"
+	utils.CoreCfg.KesselAuthClientSecret = "client-secret"
+
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := getCredentials(ctx)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Less(t, time.Since(start), time.Second)
 }
