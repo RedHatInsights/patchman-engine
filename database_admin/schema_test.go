@@ -29,19 +29,50 @@ func dumpSchema() ([]byte, error) {
 	return cmd.Output()
 }
 
-// normalizeSchemaDump drops internal pg_attver options that older pg_dump clients emit
+// normalizeSchemaDump strips internal pg_attver options that older pg_dump clients emit
 // when dumping a newer PostgreSQL 18.7+ server. Those values differ between migrated and
-// from-scratch schemas and are not part of the application DDL.
+// from-scratch schemas and are not part of the application DDL. Other SET options are kept.
 func normalizeSchemaDump(dump []byte) []string {
 	lines := strings.SplitAfter(string(dump), "\n")
 	out := make([]string, 0, len(lines))
 	for _, line := range lines {
-		if strings.Contains(line, "SET (pg_attver=") {
-			continue
+		if cleaned, keep := stripPgAttverOption(line); keep {
+			out = append(out, cleaned)
 		}
-		out = append(out, line)
 	}
 	return out
+}
+
+// stripPgAttverOption removes pg_attver=N from a SET (...) clause.
+// If pg_attver was the only option, the whole line is dropped (keep=false).
+func stripPgAttverOption(line string) (string, bool) {
+	if !strings.Contains(line, "pg_attver=") {
+		return line, true
+	}
+	setIdx := strings.Index(line, "SET (")
+	if setIdx < 0 {
+		return line, true
+	}
+	innerStart := setIdx + len("SET (")
+	innerEnd := strings.Index(line[innerStart:], ")")
+	if innerEnd < 0 {
+		return line, true
+	}
+	innerEnd += innerStart
+
+	parts := strings.Split(line[innerStart:innerEnd], ",")
+	kept := make([]string, 0, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" || strings.HasPrefix(part, "pg_attver=") {
+			continue
+		}
+		kept = append(kept, part)
+	}
+	if len(kept) == 0 {
+		return "", false
+	}
+	return line[:innerStart] + strings.Join(kept, ", ") + line[innerEnd:], true
 }
 
 func writeTemp(dir, filename string, data []byte) {
@@ -112,11 +143,15 @@ func TestSchemaCompatiblity(t *testing.T) {
 func TestNormalizeSchemaDumpDropsPgAttver(t *testing.T) {
 	dump := []byte("CREATE TABLE t (id int);\n" +
 		"ALTER TABLE ONLY public.t ALTER COLUMN id SET (pg_attver=123);\n" +
-		"ALTER TABLE ONLY public.t ALTER COLUMN name SET (fillfactor=0.5);\n")
+		"ALTER TABLE ONLY public.t ALTER COLUMN name SET (fillfactor=0.5, pg_attver=456);\n" +
+		"ALTER TABLE ONLY public.t ALTER COLUMN note SET (pg_attver=789, n_distinct=1);\n" +
+		"ALTER TABLE ONLY public.t ALTER COLUMN other SET (fillfactor=0.5);\n")
 	got := normalizeSchemaDump(dump)
 	assert.Equal(t, []string{
 		"CREATE TABLE t (id int);\n",
 		"ALTER TABLE ONLY public.t ALTER COLUMN name SET (fillfactor=0.5);\n",
+		"ALTER TABLE ONLY public.t ALTER COLUMN note SET (n_distinct=1);\n",
+		"ALTER TABLE ONLY public.t ALTER COLUMN other SET (fillfactor=0.5);\n",
 		"",
 	}, got)
 }
