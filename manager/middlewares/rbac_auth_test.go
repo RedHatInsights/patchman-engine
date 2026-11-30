@@ -40,8 +40,8 @@ func withRbacServer(t *testing.T, authenticated bool, issuer string) (*http.Head
 	utils.CoreCfg.RbacAddress = srv.URL
 	utils.CoreCfg.RbacAuthenticated = authenticated
 	utils.CoreCfg.KesselAuthOIDCIssuer = issuer
-	utils.CoreCfg.KesselAuthClientID = "client-id"
-	utils.CoreCfg.KesselAuthClientSecret = "client-secret"
+	utils.CoreCfg.KesselAuthClientID = testClientID
+	utils.CoreCfg.KesselAuthClientSecret = testClientSecret
 	trustServerCA(t, srv)
 	return headers, calls
 }
