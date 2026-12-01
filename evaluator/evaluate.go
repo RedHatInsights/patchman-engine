@@ -224,6 +224,11 @@ func evaluateInDatabase(ctx context.Context, event *mqueue.PlatformEvent, invent
 	}
 	system.Patch.ThirdParty = thirdParty // persisted to system_patch.third_party in updateSystemPlatform
 
+	// Release the read transaction before evaluation
+	if err := tx.Commit().Error; err != nil {
+		return nil, nil, base.WrapFatalDBError(err, "closing system read transaction")
+	}
+
 	updatesData, err := getUpdatesData(ctx, system)
 	if err != nil {
 		return nil, nil, errors.Wrap(err, "unable to get updates data")
@@ -511,18 +516,19 @@ func evaluateAndStore(ctx context.Context, system *models.SystemPlatformV2,
 		}
 	}
 
-	if enableAdvisoryUpdates {
-		err = publishAdvisoryUpdates(tx, system, advisoriesByName)
-		if err != nil {
-			evaluationCnt.WithLabelValues("error-advisory-update-publish").Inc()
-			return err
-		}
-	}
-
 	err = commitWithObserve(tx)
 	if err != nil {
 		evaluationCnt.WithLabelValues("error-database-commit").Inc()
 		return base.WrapFatalDBError(err, "database commit failed")
+	}
+	if enableAdvisoryUpdates {
+		err = publishAdvisoryUpdates(database.DB(ctx).Begin(), system, advisoriesByName)
+		if err != nil {
+			evaluationCnt.WithLabelValues("error-advisory-update-publish").Inc()
+			utils.LogError("orgID", event.GetOrgID(), "inventoryID", system.GetInventoryID(), "err", err,
+				"publishing advisory update event after commit failed")
+			return err
+		}
 	}
 	telemetry.RecordIngestionCompletion(ctx, event.GetOrgID(), firstRequestID(*event),
 		system.Inventory.InventoryID.String(), "processed")

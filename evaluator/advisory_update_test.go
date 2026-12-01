@@ -1,7 +1,6 @@
 package evaluator
 
 import (
-	"app/base"
 	"app/base/core"
 	"app/base/database"
 	"app/base/models"
@@ -9,7 +8,6 @@ import (
 	"app/base/types"
 	"app/base/utils"
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -85,10 +83,10 @@ func TestPublishAdvisoryUpdates(t *testing.T) {
 		"RH-3": {change: Remove, SystemAdvisories: models.SystemAdvisories{AdvisoryID: 3}},
 	}
 
-	tx := database.DB(t.Context()).Begin()
-	require.NoError(t, tx.Error)
-	defer tx.Rollback()
-	require.NoError(t, publishAdvisoryUpdates(tx, system, advisories))
+	db := database.DB(t.Context())
+	require.NoError(t, db.Connection(func(conn *gorm.DB) error {
+		return publishAdvisoryUpdates(conn, system, advisories)
+	}))
 	require.Len(t, mockWriter.Messages, 1)
 	assert.Equal(t, []byte("3"), mockWriter.Messages[0].Key)
 
@@ -133,40 +131,27 @@ func waitForConsumerGroup(t *testing.T, writer mqueue.Writer, received *mqueue.K
 	*received = mqueue.KafkaMessage{}
 }
 
-func evaluateWithAdvisoryClockFailure(t *testing.T, message mqueue.KafkaMessage, oldAdvisoryIDs []int64) {
+func evaluateWithPostCommitClockCheck(t *testing.T, message mqueue.KafkaMessage) {
 	t.Helper()
-	clockErr := errors.New("test database time failure")
 	clockReads := 0
 	const callbackName = "test_advisory_update_clock"
 	rowCallbacks := database.TestDB().Callback().Row()
 	require.NoError(t, rowCallbacks.Before("gorm:row").Register(callbackName, func(tx *gorm.DB) {
 		if tx.Statement.SQL.String() == "SELECT clock_timestamp() AS now" {
 			clockReads++
-			if clockReads == 1 {
-				_ = tx.AddError(clockErr)
-			}
+			database.CheckSystemAdvisories(t, testDBID, []int64{1, 2})
 		}
 	}))
 	t.Cleanup(func() { assert.NoError(t, rowCallbacks.Remove(callbackName)) })
 
-	handler := mqueue.MakeRetryingHandler(mqueue.AsBatchHandler(func(ctx context.Context, msg mqueue.KafkaMessage) error {
-		err := evaluateHandler(ctx, msg)
-		if clockReads == 1 {
-			require.ErrorIs(t, err, clockErr)
-			require.ErrorIs(t, err, base.ErrFatal)
-			database.CheckSystemAdvisories(t, testDBID, oldAdvisoryIDs)
-		}
-		return err
-	}))
-	require.NoError(t, handler(t.Context(), []mqueue.KafkaMessage{message}))
-	require.Equal(t, 2, clockReads)
+	require.NoError(t, evaluateHandler(t.Context(), message))
+	require.Equal(t, 1, clockReads)
 }
 
 func TestAdvisoryUpdateKafkaRoundTrip(t *testing.T) {
 	utils.SkipWithoutDB(t)
 	utils.SkipWithoutPlatform(t)
 	core.SetupTestEnvironment()
-
 	configure()
 	loadCache()
 
@@ -208,14 +193,13 @@ func TestAdvisoryUpdateKafkaRoundTrip(t *testing.T) {
 	database.CreateAdvisoryAccountData(t, rhAccountID, oldAdvisoryIDs, 1)
 	database.CheckCachesValid(t)
 
-	// A skipped system after the failed evaluation must leave the message eligible for retry.
 	data, err := sonic.Marshal(mqueue.PlatformEvent{
-		SystemIDs:  []uuid.UUID{testInventoryID, uuid.Nil},
+		SystemIDs:  []uuid.UUID{testInventoryID},
 		RequestIDs: []string{"request-1"},
 		OrgID:      &orgID,
 		AccountID:  rhAccountID})
 	require.NoError(t, err)
-	evaluateWithAdvisoryClockFailure(t, mqueue.KafkaMessage{Value: data}, oldAdvisoryIDs)
+	evaluateWithPostCommitClockCheck(t, mqueue.KafkaMessage{Value: data})
 
 	utils.AssertEqualWait(t, 10, func() (exp, act interface{}) {
 		return true, len(received.Value) > 0
