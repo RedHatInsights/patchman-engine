@@ -515,8 +515,7 @@ func evaluateAndStore(ctx context.Context, system *models.SystemPlatformV2,
 		err = publishAdvisoryUpdates(tx, system, advisoriesByName)
 		if err != nil {
 			evaluationCnt.WithLabelValues("error-advisory-update-publish").Inc()
-			utils.LogError("orgID", event.GetOrgID(), "inventoryID", system.GetInventoryID(), "err", err,
-				"publishing advisory update event failed")
+			return err
 		}
 	}
 
@@ -764,7 +763,7 @@ func evaluateHandler(ctx context.Context, m mqueue.KafkaMessage) error {
 	span := trace.SpanFromContext(ctx)
 	telemetry.SetRHAttributes(span, event.GetOrgID(), firstRequestID(event))
 
-	var err error
+	var err, fatalErr error
 	var wg sync.WaitGroup
 	guard := make(chan struct{}, nEvalGoroutines)
 
@@ -791,6 +790,9 @@ func evaluateHandler(ctx context.Context, m mqueue.KafkaMessage) error {
 		ptEvent, err = runEvaluate(itemCtx, itemEvent, id, evalLabel, ptEvent, &wg, guard)
 		telemetry.End(itemSpan, err)
 		ptEvents = append(ptEvents, ptEvent)
+		if fatalErr == nil && errors.Is(err, base.ErrFatal) {
+			fatalErr = err
+		}
 	}
 	wg.Wait()
 
@@ -805,6 +807,9 @@ func evaluateHandler(ctx context.Context, m mqueue.KafkaMessage) error {
 			// don't fail with err, just log that we couldn't send msg to payload tracker
 			utils.LogWarn("err", ptErr, WarnPayloadTracker)
 		}
+	}
+	if fatalErr != nil {
+		return fatalErr
 	}
 	return err
 }

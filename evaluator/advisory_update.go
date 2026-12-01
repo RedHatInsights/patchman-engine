@@ -9,7 +9,6 @@ import (
 	"app/base/utils"
 	"time"
 
-	"github.com/pkg/errors"
 	"gorm.io/gorm"
 )
 
@@ -51,7 +50,7 @@ func publishAdvisoryUpdates(tx *gorm.DB, system *models.SystemPlatformV2, adviso
 	// Use the database server time to ensure consistency across pods
 	producedAt, err := database.Now(tx)
 	if err != nil {
-		return errors.Wrap(err, "reading database time")
+		return base.WrapFatalDBError(err, "reading database time for advisory update")
 	}
 	event := mqueue.AdvisoryUpdateEvent{
 		RhAccountID: system.Inventory.RhAccountID,
@@ -60,7 +59,7 @@ func publishAdvisoryUpdates(tx *gorm.DB, system *models.SystemPlatformV2, adviso
 		ProducedAt:  types.Rfc3339TimestampWithZ(producedAt),
 	}
 	if err := mqueue.SendMessages(base.Context, advisoryUpdatePublisher, &mqueue.AdvisoryUpdateEvents{event}); err != nil {
-		return errors.Wrap(err, "writing advisory update events")
+		return base.WrapFatalKafkaError(err, "writing advisory update events")
 	}
 
 	utils.LogInfo("inventoryID", system.GetInventoryID(), "advisory update event sent successfully")
