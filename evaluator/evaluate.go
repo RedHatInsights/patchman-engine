@@ -512,7 +512,7 @@ func evaluateAndStore(ctx context.Context, system *models.SystemPlatformV2,
 	}
 
 	if enableAdvisoryUpdates {
-		err = publishAdvisoryUpdates(system, advisoriesByName)
+		err = publishAdvisoryUpdates(tx, system, advisoriesByName)
 		if err != nil {
 			evaluationCnt.WithLabelValues("error-advisory-update-publish").Inc()
 			utils.LogError("orgID", event.GetOrgID(), "inventoryID", system.GetInventoryID(), "err", err,

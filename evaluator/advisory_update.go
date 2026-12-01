@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pkg/errors"
+	"gorm.io/gorm"
 )
 
 var advisoryUpdatePublisher mqueue.Writer
@@ -30,7 +31,7 @@ func getChangedAdvisoryIDs(advisoriesByName extendedAdvisoryMap) []int64 {
 	return ids
 }
 
-func publishAdvisoryUpdates(system *models.SystemPlatformV2, advisoriesByName extendedAdvisoryMap) error {
+func publishAdvisoryUpdates(tx *gorm.DB, system *models.SystemPlatformV2, advisoriesByName extendedAdvisoryMap) error {
 	if advisoryUpdatePublisher == nil {
 		return nil
 	}
@@ -48,7 +49,7 @@ func publishAdvisoryUpdates(system *models.SystemPlatformV2, advisoriesByName ex
 	}
 
 	// Use the database server time to ensure consistency across pods
-	producedAt, err := database.Now(database.DB(base.Context))
+	producedAt, err := database.Now(tx)
 	if err != nil {
 		return errors.Wrap(err, "reading database time")
 	}
