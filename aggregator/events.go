@@ -187,7 +187,7 @@ func recountAdvisory(ctx context.Context, rhAccountID int, workspaceID uuid.UUID
 			"workspace_id":        workspaceID,
 			"systems_applicable":  counts[0].SystemsApplicable,
 			"systems_installable": counts[0].SystemsInstallable,
-			"updated":             gorm.Expr("NOW()"),
+			"updated":             gorm.Expr("statement_timestamp()"),
 		}
 		return database.OnConflictUpdateMulti(tx,
 			[]string{"rh_account_id", "workspace_id", "advisory_id"},
