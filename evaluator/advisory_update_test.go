@@ -1,7 +1,6 @@
 package evaluator
 
 import (
-	"app/base"
 	"app/base/core"
 	"app/base/database"
 	"app/base/models"
@@ -15,6 +14,8 @@ import (
 	"github.com/bytedance/sonic"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func TestGetChangedAdvisoryIDs(t *testing.T) {
@@ -48,7 +49,7 @@ func TestCreateAdvisoryUpdateEvent(t *testing.T) {
 		RhAccountID: system.Inventory.RhAccountID,
 		WorkspaceID: system.Inventory.WorkspaceID,
 		AdvisoryIDs: changedAdvisoryIDs,
-		ProducedAt:  types.Rfc3339Timestamp(time.Now()),
+		ProducedAt:  types.Rfc3339TimestampWithZ(time.Now()),
 	}
 	assert.Equal(t, rhAccountID, event.RhAccountID)
 	assert.Equal(t, wsID, event.WorkspaceID)
@@ -57,6 +58,9 @@ func TestCreateAdvisoryUpdateEvent(t *testing.T) {
 }
 
 func TestPublishAdvisoryUpdates(t *testing.T) {
+	utils.SkipWithoutDB(t)
+	core.SetupTestEnvironment()
+
 	mockWriter := mqueue.MockKafkaWriter{}
 	advisoryUpdatePublisher = &mockWriter
 
@@ -79,9 +83,12 @@ func TestPublishAdvisoryUpdates(t *testing.T) {
 		"RH-3": {change: Remove, SystemAdvisories: models.SystemAdvisories{AdvisoryID: 3}},
 	}
 
-	err := publishAdvisoryUpdates(system, advisories)
-	assert.NoError(t, err)
-	assert.Len(t, mockWriter.Messages, 1)
+	db := database.DB(t.Context())
+	require.NoError(t, db.Connection(func(conn *gorm.DB) error {
+		return publishAdvisoryUpdates(conn, system, advisories)
+	}))
+	require.Len(t, mockWriter.Messages, 1)
+	assert.Equal(t, []byte("3"), mockWriter.Messages[0].Key)
 
 	var event mqueue.AdvisoryUpdateEvent
 	assert.NoError(t, sonic.Unmarshal(mockWriter.Messages[0].Value, &event))
@@ -109,7 +116,7 @@ func TestPublishAdvisoryUpdatesNoDelta(t *testing.T) {
 		"RH-2": {change: Keep, SystemAdvisories: models.SystemAdvisories{AdvisoryID: 2}},
 	}
 
-	err := publishAdvisoryUpdates(system, advisories)
+	err := publishAdvisoryUpdates(nil, system, advisories)
 	assert.NoError(t, err)
 	assert.Empty(t, mockWriter.Messages)
 }
@@ -124,11 +131,27 @@ func waitForConsumerGroup(t *testing.T, writer mqueue.Writer, received *mqueue.K
 	*received = mqueue.KafkaMessage{}
 }
 
+func evaluateWithPostCommitClockCheck(t *testing.T, message mqueue.KafkaMessage) {
+	t.Helper()
+	clockReads := 0
+	const callbackName = "test_advisory_update_clock"
+	rowCallbacks := database.TestDB().Callback().Row()
+	require.NoError(t, rowCallbacks.Before("gorm:row").Register(callbackName, func(tx *gorm.DB) {
+		if tx.Statement.SQL.String() == "SELECT clock_timestamp() AS now" {
+			clockReads++
+			database.CheckSystemAdvisories(t, testDBID, []int64{1, 2})
+		}
+	}))
+	t.Cleanup(func() { assert.NoError(t, rowCallbacks.Remove(callbackName)) })
+
+	require.NoError(t, evaluateHandler(t.Context(), message))
+	require.Equal(t, 1, clockReads)
+}
+
 func TestAdvisoryUpdateKafkaRoundTrip(t *testing.T) {
 	utils.SkipWithoutDB(t)
 	utils.SkipWithoutPlatform(t)
 	core.SetupTestEnvironment()
-
 	configure()
 	loadCache()
 
@@ -137,23 +160,32 @@ func TestAdvisoryUpdateKafkaRoundTrip(t *testing.T) {
 		t.Skip("ADVISORY_UPDATE_TOPIC not configured")
 	}
 
-	advisoryUpdatePublisher = mqueue.NewKafkaWriterFromEnv(topic)
+	advisoryUpdatePublisher = mqueue.NewKeyedKafkaWriterFromEnv(topic)
 	reader := mqueue.NewKafkaReaderFromEnv(topic)
 	defer func() {
 		assert.NoError(t, reader.Close(), "failed to close Kafka reader")
 	}()
 
 	var received mqueue.KafkaMessage
-	go reader.HandleMessages(t.Context(), func(_ context.Context, m mqueue.KafkaMessage) error {
-		received = m
+	go reader.HandleMessages(t.Context(), 1, 0, func(_ context.Context, m []mqueue.KafkaMessage) error {
+		received = m[0]
 		return nil
 	})
 
 	waitForConsumerGroup(t, advisoryUpdatePublisher, &received)
 
 	// Remove stale rows from previous test runs
-	database.DeleteSystemAdvisories(t, testDBID, []int64{1, 2})
-	database.DeleteAdvisoryAccountData(t, rhAccountID, []int64{1, 2})
+	clearAdvisories := func() {
+		var additionalIDs []int64
+		err := database.TestDB().Model(&models.AdvisoryMetadata{}).
+			Where("name = ?", "RH-100").Pluck("id", &additionalIDs).Error
+		require.NoError(t, err)
+		affectedAdvisoryIDs := append([]int64{1, 2, 3, 4}, additionalIDs...)
+		database.DeleteSystemAdvisories(t, testDBID, affectedAdvisoryIDs)
+		database.DeleteAdvisoryAccountData(t, rhAccountID, affectedAdvisoryIDs)
+	}
+	clearAdvisories()
+	t.Cleanup(clearAdvisories)
 
 	// Pair system with advisories before evaluation
 	oldAdvisoryIDs := []int64{1, 3, 4}
@@ -161,30 +193,22 @@ func TestAdvisoryUpdateKafkaRoundTrip(t *testing.T) {
 	database.CreateAdvisoryAccountData(t, rhAccountID, oldAdvisoryIDs, 1)
 	database.CheckCachesValid(t)
 
-	// Run evaluation
 	data, err := sonic.Marshal(mqueue.PlatformEvent{
 		SystemIDs:  []uuid.UUID{testInventoryID},
 		RequestIDs: []string{"request-1"},
 		OrgID:      &orgID,
 		AccountID:  rhAccountID})
-	assert.NoError(t, err)
-	err = evaluateHandler(base.Context, mqueue.KafkaMessage{Value: data})
-	assert.NoError(t, err)
+	require.NoError(t, err)
+	evaluateWithPostCommitClockCheck(t, mqueue.KafkaMessage{Value: data})
 
 	utils.AssertEqualWait(t, 10, func() (exp, act interface{}) {
 		return true, len(received.Value) > 0
 	})
 	var event mqueue.AdvisoryUpdateEvent
 	assert.NoError(t, sonic.Unmarshal(received.Value, &event), "message should be valid AdvisoryUpdateEvent JSON")
+	assert.Equal(t, []byte("3"), received.Key)
 	assert.Equal(t, rhAccountID, event.RhAccountID)
 	assert.NotEqual(t, uuid.Nil, event.WorkspaceID)
 	assert.NotEmpty(t, event.AdvisoryIDs)
 	assert.False(t, event.ProducedAt.Time().IsZero())
-
-	// Cleanup
-	evaluatedAdvisoryNames := []string{"RH-1", "RH-2", "RH-100"}
-	evaluatedAdvisoryIDs := database.CheckAdvisoriesInDB(t, evaluatedAdvisoryNames)
-	database.DeleteSystemAdvisories(t, testDBID, evaluatedAdvisoryIDs)
-	database.DeleteAdvisoryAccountData(t, rhAccountID, evaluatedAdvisoryIDs)
-	database.DeleteAdvisoryAccountData(t, rhAccountID, oldAdvisoryIDs)
 }

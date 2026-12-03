@@ -2,8 +2,6 @@ package listener
 
 import (
 	"app/base"
-	"app/base/api"
-	"app/base/content_sources"
 	"app/base/core"
 	"app/base/database"
 	"app/base/models"
@@ -12,8 +10,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/pkg/errors"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -25,6 +21,7 @@ var (
 	templatesTopic             string
 	templatesConsumers         int
 	evalWriter                 mqueue.Writer
+	advisoryUpdateWriter       mqueue.Writer
 	createdSystemsWriter       mqueue.Writer
 	ptWriter                   mqueue.Writer
 	validReporters             map[string]int
@@ -32,7 +29,6 @@ var (
 	excludedHostTypes          map[string]bool
 	enableBypass               bool
 	enableTemplateAdvisoryEval bool
-	templatesWithAdvisories    bool
 	uploadEvalTimeout          time.Duration
 	deletionThreshold          time.Duration
 	useTraceLevel              bool
@@ -41,11 +37,6 @@ var (
 	eventBufferSize     = 5 * mqueue.BatchSize
 	updatedEventsBuffer eventBuffer
 	createdEventsBuffer eventBuffer
-
-	// Content sources client
-	contentSourcesClient              *api.Client
-	contentSourcesBaseURL             string
-	errContentSourcesTemplateNotFound = errors.New("content sources template not found")
 )
 
 const (
@@ -62,6 +53,9 @@ func configure() {
 	evalWriter = mqueue.NewKafkaWriterFromEnv(evalTopic)
 	ptWriter = mqueue.NewKafkaWriterFromEnv(ptTopic)
 	createdSystemsWriter = mqueue.NewKafkaWriterFromEnv(createdTopic)
+	if topic := utils.CoreCfg.AdvisoryUpdateTopic; topic != "" {
+		advisoryUpdateWriter = mqueue.NewKeyedKafkaWriterFromEnv(topic)
+	}
 
 	updatedEventsBuffer.initEventBuffer(&evalWriter, &ptWriter, evalTopic)
 	createdEventsBuffer.initEventBuffer(&createdSystemsWriter, &ptWriter, createdTopic)
@@ -75,10 +69,6 @@ func configureListener() {
 	// Toggle template message processing
 	enableTemplates = utils.PodConfig.GetBool("templates_api", true)
 	if enableTemplates {
-		if utils.CoreCfg.ContentSourcesAddress != "" {
-			contentSourcesClient = content_sources.CreateContentSourcesClient()
-			contentSourcesBaseURL = utils.CoreCfg.ContentSourcesAddress + "/api/content-sources/v1"
-		}
 		// Name of kafka template topic
 		templatesTopic = utils.FailIfEmpty(utils.CoreCfg.TemplateTopic, "TEMPLATE_TOPIC")
 		// Number of kafka readers for template topic
@@ -93,8 +83,6 @@ func configureListener() {
 	enableBypass = utils.PodConfig.GetBool("bypass", false)
 	// Template advisory evaluation: recalc on advisory content change and template delete
 	enableTemplateAdvisoryEval = utils.PodConfig.GetBool("template_advisory_eval", false)
-	// Use advisory_ids from the template kafka message instead of the content-sources API.
-	templatesWithAdvisories = utils.PodConfig.GetBool("templates_with_advisories", false)
 	// How long to collect upload messages before grouping them and sending to evaluator
 	uploadEvalTimeout = time.Duration(utils.PodConfig.GetInt("upload_eval_timeout_ms", 500)) * time.Millisecond
 	// Ignore a system if there was a delete message in the last X hours
@@ -125,12 +113,14 @@ func runReaders(wg *sync.WaitGroup, readerBuilder mqueue.CreateReader) {
 	// We create multiple consumers, and hope that the partition rebalancing
 	// algorithm assigns each consumer a single partition
 	for i := 0; i < eventsConsumers; i++ {
-		mqueue.SpawnReader(base.Context, wg, eventsTopic, readerBuilder, mqueue.MakeRetryingHandler(EventsMessageHandler))
+		mqueue.SpawnReader(base.Context, wg, eventsTopic, readerBuilder, 1, 0,
+			mqueue.MakeRetryingHandler(mqueue.AsBatchHandler(EventsMessageHandler)))
 		utils.LogDebug("spawned eventsTopic reader", i)
 	}
 	if enableTemplates {
 		for i := 0; i < templatesConsumers; i++ {
-			mqueue.SpawnReader(base.Context, wg, templatesTopic, readerBuilder, mqueue.MakeRetryingHandler(TemplatesMessageHandler)) //nolint:lll
+			mqueue.SpawnReader(base.Context, wg, templatesTopic, readerBuilder, 1, 0,
+				mqueue.MakeRetryingHandler(mqueue.AsBatchHandler(TemplatesMessageHandler)))
 			utils.LogDebug("spawned templatesTopic reader", i)
 		}
 	}
