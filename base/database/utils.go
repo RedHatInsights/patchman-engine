@@ -276,3 +276,19 @@ func JoinPackageDetails(tx *gorm.DB) *gorm.DB {
 		Joins("JOIN strings sum ON p.summary_hash = sum.id").
 		Joins("LEFT JOIN advisory_metadata am ON p.advisory_id = am.id")
 }
+
+// Now is the database server time at the call.
+// clock_timestamp() advances inside an open transaction; now() stays at the transaction start.
+func Now(tx *gorm.DB) (time.Time, error) {
+	var row struct {
+		Now time.Time
+	}
+	err := tx.Raw("SELECT clock_timestamp() AS now").Scan(&row).Error
+	if err != nil {
+		return time.Time{}, err
+	}
+	if row.Now.IsZero() {
+		return time.Time{}, errors.New("database time is empty")
+	}
+	return row.Now, nil
+}

@@ -181,17 +181,18 @@ func recountAdvisory(ctx context.Context, rhAccountID int, workspaceID uuid.UUID
 				Delete(&models.AccountAdvisory{}).Error
 		}
 
-		rec := models.AccountAdvisory{
-			AdvisoryID:         advisoryID,
-			RhAccountID:        rhAccountID,
-			WorkspaceID:        workspaceID,
-			SystemsApplicable:  counts[0].SystemsApplicable,
-			SystemsInstallable: counts[0].SystemsInstallable,
-			Updated:            time.Now(),
+		rec := map[string]interface{}{
+			"advisory_id":         advisoryID,
+			"rh_account_id":       rhAccountID,
+			"workspace_id":        workspaceID,
+			"systems_applicable":  counts[0].SystemsApplicable,
+			"systems_installable": counts[0].SystemsInstallable,
+			"updated":             gorm.Expr("statement_timestamp()"),
 		}
 		return database.OnConflictUpdateMulti(tx,
 			[]string{"rh_account_id", "workspace_id", "advisory_id"},
 			"systems_installable", "systems_applicable", "updated").
-			Create(&rec).Error
+			Model(&models.AccountAdvisory{}).
+			Create(rec).Error
 	})
 }

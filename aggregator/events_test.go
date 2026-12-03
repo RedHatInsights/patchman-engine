@@ -225,6 +225,7 @@ func TestRecountRunsWhenUpdatedIsOlderOrEqual(t *testing.T) {
 func TestRecountAdvisoryWaitsForKeyLock(t *testing.T) {
 	utils.SkipWithoutDB(t)
 	core.SetupTestEnvironment()
+	database.DeleteAccountAdvisory(t, 1, recountWorkspace.String(), []int64{1})
 	t.Cleanup(func() { database.DeleteAccountAdvisory(t, 1, recountWorkspace.String(), []int64{1}) })
 
 	hold := database.TestDB().Begin()
@@ -253,6 +254,8 @@ func TestRecountAdvisoryWaitsForKeyLock(t *testing.T) {
 	}
 	assert.Greater(t, waiting, 0, "recount should wait on the key lock")
 
+	var beforeRelease time.Time
+	assert.Nil(t, hold.Raw("SELECT statement_timestamp()").Scan(&beforeRelease).Error)
 	assert.Nil(t, hold.Rollback().Error)
 	select {
 	case err := <-done:
@@ -260,4 +263,10 @@ func TestRecountAdvisoryWaitsForKeyLock(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("recount did not finish after the key lock was released")
 	}
+
+	var row models.AccountAdvisory
+	assert.Nil(t, database.TestDB().
+		Where("rh_account_id = 1 AND workspace_id = ? AND advisory_id = 1", recountWorkspace).
+		Take(&row).Error)
+	assert.False(t, row.Updated.Before(beforeRelease), "recount should record when it upserts after the lock wait")
 }

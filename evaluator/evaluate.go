@@ -224,6 +224,11 @@ func evaluateInDatabase(ctx context.Context, event *mqueue.PlatformEvent, invent
 	}
 	system.Patch.ThirdParty = thirdParty // persisted to system_patch.third_party in updateSystemPlatform
 
+	// Release the read transaction before evaluation
+	if err := tx.Commit().Error; err != nil {
+		return nil, nil, base.WrapFatalDBError(err, "closing system read transaction")
+	}
+
 	updatesData, err := getUpdatesData(ctx, system)
 	if err != nil {
 		return nil, nil, errors.Wrap(err, "unable to get updates data")
@@ -511,19 +516,19 @@ func evaluateAndStore(ctx context.Context, system *models.SystemPlatformV2,
 		}
 	}
 
-	if enableAdvisoryUpdates {
-		err = publishAdvisoryUpdates(system, advisoriesByName)
-		if err != nil {
-			evaluationCnt.WithLabelValues("error-advisory-update-publish").Inc()
-			utils.LogError("orgID", event.GetOrgID(), "inventoryID", system.GetInventoryID(), "err", err,
-				"publishing advisory update event failed")
-		}
-	}
-
 	err = commitWithObserve(tx)
 	if err != nil {
 		evaluationCnt.WithLabelValues("error-database-commit").Inc()
 		return base.WrapFatalDBError(err, "database commit failed")
+	}
+	if enableAdvisoryUpdates {
+		err = publishAdvisoryUpdates(database.DB(ctx).Begin(), system, advisoriesByName)
+		if err != nil {
+			evaluationCnt.WithLabelValues("error-advisory-update-publish").Inc()
+			utils.LogError("orgID", event.GetOrgID(), "inventoryID", system.GetInventoryID(), "err", err,
+				"publishing advisory update event after commit failed")
+			return err
+		}
 	}
 	telemetry.RecordIngestionCompletion(ctx, event.GetOrgID(), firstRequestID(*event),
 		system.Inventory.InventoryID.String(), "processed")
@@ -764,7 +769,7 @@ func evaluateHandler(ctx context.Context, m mqueue.KafkaMessage) error {
 	span := trace.SpanFromContext(ctx)
 	telemetry.SetRHAttributes(span, event.GetOrgID(), firstRequestID(event))
 
-	var err error
+	var err, fatalErr error
 	var wg sync.WaitGroup
 	guard := make(chan struct{}, nEvalGoroutines)
 
@@ -791,6 +796,9 @@ func evaluateHandler(ctx context.Context, m mqueue.KafkaMessage) error {
 		ptEvent, err = runEvaluate(itemCtx, itemEvent, id, evalLabel, ptEvent, &wg, guard)
 		telemetry.End(itemSpan, err)
 		ptEvents = append(ptEvents, ptEvent)
+		if fatalErr == nil && errors.Is(err, base.ErrFatal) {
+			fatalErr = err
+		}
 	}
 	wg.Wait()
 
@@ -805,6 +813,9 @@ func evaluateHandler(ctx context.Context, m mqueue.KafkaMessage) error {
 			// don't fail with err, just log that we couldn't send msg to payload tracker
 			utils.LogWarn("err", ptErr, WarnPayloadTracker)
 		}
+	}
+	if fatalErr != nil {
+		return fatalErr
 	}
 	return err
 }
