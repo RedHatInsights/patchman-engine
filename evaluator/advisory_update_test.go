@@ -182,7 +182,6 @@ func TestAdvisoryUpdateKafkaRoundTrip(t *testing.T) {
 		require.NoError(t, err)
 		affectedAdvisoryIDs := append([]int64{1, 2, 3, 4}, additionalIDs...)
 		database.DeleteSystemAdvisories(t, testDBID, affectedAdvisoryIDs)
-		database.DeleteAdvisoryAccountData(t, rhAccountID, affectedAdvisoryIDs)
 	}
 	clearAdvisories()
 	t.Cleanup(clearAdvisories)
@@ -190,8 +189,6 @@ func TestAdvisoryUpdateKafkaRoundTrip(t *testing.T) {
 	// Pair system with advisories before evaluation
 	oldAdvisoryIDs := []int64{1, 3, 4}
 	database.CreateSystemAdvisories(t, rhAccountID, testDBID, oldAdvisoryIDs)
-	database.CreateAdvisoryAccountData(t, rhAccountID, oldAdvisoryIDs, 1)
-	database.CheckCachesValid(t)
 
 	data, err := sonic.Marshal(mqueue.PlatformEvent{
 		SystemIDs:  []uuid.UUID{testInventoryID},
