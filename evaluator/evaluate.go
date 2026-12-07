@@ -506,7 +506,7 @@ func evaluateAndStore(ctx context.Context, system *models.SystemPlatformV2,
 		return base.WrapFatalDBError(err, "database commit failed")
 	}
 	if enableAdvisoryUpdates {
-		err = publishAdvisoryUpdates(database.DB(ctx).Begin(), system, advisoriesByName)
+		err = publishAdvisoryUpdates(database.DB(ctx), system, advisoriesByName)
 		if err != nil {
 			evaluationCnt.WithLabelValues("error-advisory-update-publish").Inc()
 			utils.LogError("orgID", event.GetOrgID(), "inventoryID", system.GetInventoryID(), "err", err,

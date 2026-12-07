@@ -139,6 +139,8 @@ func evaluateWithPostCommitClockCheck(t *testing.T, message mqueue.KafkaMessage)
 	require.NoError(t, rowCallbacks.Before("gorm:row").Register(callbackName, func(tx *gorm.DB) {
 		if tx.Statement.SQL.String() == "SELECT clock_timestamp() AS now" {
 			clockReads++
+			_, inTransaction := tx.Statement.ConnPool.(gorm.TxCommitter)
+			assert.False(t, inTransaction, "the advisory timestamp query must release its connection after the statement")
 			database.CheckSystemAdvisories(t, testDBID, []int64{1, 2})
 		}
 	}))
