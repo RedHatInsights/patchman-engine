@@ -2,7 +2,6 @@ package aggregator
 
 import (
 	"app/base"
-	"app/base/database"
 	"app/base/mqueue"
 	ntf "app/base/notification"
 	"app/base/utils"
@@ -40,12 +39,10 @@ func getUnnotifiedAdvisories(tx *gorm.DB, rhAccountID int, advisoryIDs []int64) 
 	return advisories, err
 }
 
-func publishNewAdvisoryNotification(rhAccountID int, advisoryIDs []int64) error {
+func publishNewAdvisoryNotification(db *gorm.DB, rhAccountID int, advisoryIDs []int64) error {
 	if notificationsPublisher == nil || !enableNotifications {
 		return nil
 	}
-
-	db := database.DB(base.Context)
 
 	advisories, err := getUnnotifiedAdvisories(db, rhAccountID, advisoryIDs)
 	if err != nil {
