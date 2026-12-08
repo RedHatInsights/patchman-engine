@@ -32,7 +32,7 @@ func TestPublishAdvisoryNotificationsBatchesByCount(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, 3, len(writer.Messages))
-	var sentIDs []int64
+	sentIDs := make([]int64, 0, len(advisories))
 	for i, msg := range writer.Messages {
 		assert.Equal(t, "org_1", string(msg.Key))
 		var notif struct {
