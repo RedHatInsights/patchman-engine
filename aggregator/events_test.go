@@ -118,7 +118,7 @@ func TestRecountUpdatesCountsAndDeletesEmpty(t *testing.T) {
 		SystemsInstallable: 99, SystemsApplicable: 99,
 	}).Error)
 
-	assert.Nil(t, recountAdvisory(base.Context, 1, recountWorkspace, 1, time.Now().Add(time.Hour)))
+	assert.Nil(t, recountAdvisory(database.TestDB(), 1, recountWorkspace, 1, time.Now().Add(time.Hour)))
 
 	var expected int
 	assert.Nil(t, database.TestDB().Raw(`
@@ -145,7 +145,7 @@ func TestRecountUpdatesCountsAndDeletesEmpty(t *testing.T) {
 		AdvisoryID: 9, RhAccountID: 1, WorkspaceID: recountWorkspace,
 		SystemsInstallable: 1, SystemsApplicable: 1,
 	}).Error)
-	assert.Nil(t, recountAdvisory(base.Context, 1, recountWorkspace, 9, time.Now().Add(time.Hour)))
+	assert.Nil(t, recountAdvisory(database.TestDB(), 1, recountWorkspace, 9, time.Now().Add(time.Hour)))
 
 	var left int64
 	assert.Nil(t, database.TestDB().Table("account_advisory").
@@ -178,7 +178,7 @@ func TestRecountSkipsWhenUpdatedIsYoungerThanProducedAt(t *testing.T) {
 	producedAt := time.Now().UTC().Truncate(time.Microsecond)
 	setAdvisoryUpdated(t, 1, 99, producedAt.Add(time.Hour))
 
-	assert.Nil(t, recountAdvisory(base.Context, 1, recountWorkspace, 1, producedAt))
+	assert.Nil(t, recountAdvisory(database.TestDB(), 1, recountWorkspace, 1, producedAt))
 
 	got := database.PluckInt(database.TestDB().Table("account_advisory").
 		Where("rh_account_id = 1 AND workspace_id = ? AND advisory_id = 1", recountWorkspace),
@@ -213,11 +213,11 @@ func TestRecountRunsWhenUpdatedIsOlderOrEqual(t *testing.T) {
 	}
 
 	setAdvisoryUpdated(t, 1, 99, producedAt.Add(-time.Hour))
-	assert.Nil(t, recountAdvisory(base.Context, 1, recountWorkspace, 1, producedAt))
+	assert.Nil(t, recountAdvisory(database.TestDB(), 1, recountWorkspace, 1, producedAt))
 	assertRecounted()
 
 	setAdvisoryUpdated(t, 1, 99, producedAt)
-	assert.Nil(t, recountAdvisory(base.Context, 1, recountWorkspace, 1, producedAt))
+	assert.Nil(t, recountAdvisory(database.TestDB(), 1, recountWorkspace, 1, producedAt))
 	assertRecounted()
 }
 
@@ -235,7 +235,7 @@ func TestRecountAdvisoryWaitsForKeyLock(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		done <- recountAdvisory(base.Context, 1, recountWorkspace, 1, time.Now().Add(time.Hour))
+		done <- recountAdvisory(database.TestDB(), 1, recountWorkspace, 1, time.Now().Add(time.Hour))
 	}()
 
 	deadline := time.Now().Add(2 * time.Second)

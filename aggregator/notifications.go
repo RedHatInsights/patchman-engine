@@ -2,16 +2,23 @@ package aggregator
 
 import (
 	"app/base"
-	"app/base/database"
 	"app/base/mqueue"
 	ntf "app/base/notification"
 	"app/base/utils"
+	"fmt"
+	"slices"
 	"time"
 
 	"gorm.io/gorm"
 )
 
 var notificationsPublisher mqueue.Writer
+
+const (
+	maxAdvisoriesPerNotification = 100
+	// Leave room below the 1 MiB Kafka writer limit for the key, headers and record overhead.
+	maxAdvisoryNotificationBytes = 900 * 1024
+)
 
 func configureNotifications() {
 	if topic := utils.CoreCfg.NotificationsTopic; topic != "" {
@@ -32,15 +39,12 @@ func getUnnotifiedAdvisories(tx *gorm.DB, rhAccountID int, advisoryIDs []int64) 
 	return advisories, err
 }
 
-func publishNewAdvisoryNotification(rhAccountID int, advisoryIDs []int64) error {
+func publishNewAdvisoryNotification(db *gorm.DB, rhAccountID int, advisoryIDs []int64) error {
 	if notificationsPublisher == nil || !enableNotifications {
 		return nil
 	}
 
-	tx := database.DB(base.Context).Begin()
-	defer tx.Rollback() //nolint:errcheck
-
-	advisories, err := getUnnotifiedAdvisories(tx, rhAccountID, advisoryIDs)
+	advisories, err := getUnnotifiedAdvisories(db, rhAccountID, advisoryIDs)
 	if err != nil {
 		return err
 	}
@@ -49,54 +53,73 @@ func publishNewAdvisoryNotification(rhAccountID int, advisoryIDs []int64) error 
 	}
 
 	var orgID string
-	err = tx.Table("rh_account").Select("org_id").Where("id = ?", rhAccountID).Scan(&orgID).Error
+	err = db.Table("rh_account").Select("org_id").Where("id = ?", rhAccountID).Scan(&orgID).Error
 	if err != nil {
 		return err
 	}
 
-	events := make([]ntf.Event, 0, len(advisories))
-	for _, advisory := range advisories {
-		events = append(events, ntf.Event{Payload: advisory, Metadata: ntf.Metadata{}})
-	}
-
-	notif, err := ntf.MakeAccountNotification(orgID, ntf.NewAdvisoryEvent, events)
-	if err != nil {
-		return err
-	}
-
-	msg, err := mqueue.MessageFromJSON(orgID, notif, nil)
-	if err != nil {
-		return err
-	}
-
-	err = notificationsPublisher.WriteMessages(base.Context, msg)
-	if err != nil {
-		return err
-	}
-
-	notifiedIDs := make([]int64, 0, len(advisories))
-	for _, a := range advisories {
-		notifiedIDs = append(notifiedIDs, a.AdvisoryID)
-	}
-
-	err = markAdvisoriesNotified(tx, rhAccountID, notifiedIDs)
-	if err != nil {
-		return err
-	}
-
-	err = tx.Commit().Error
+	err = publishAdvisoryNotifications(notificationsPublisher, orgID, advisories, func(ids []int64) error {
+		// Persist each acknowledged batch so a retry selects only the remaining advisories.
+		return markAdvisoriesNotified(db, rhAccountID, ids)
+	})
 	if err != nil {
 		return err
 	}
 
 	utils.LogInfo("rh_account_id", rhAccountID, "org_id", orgID, "advisory_count", len(advisories),
 		"new advisory notification sent")
-
 	return nil
 }
 
-func markAdvisoriesNotified(tx *gorm.DB, rhAccountID int, advisoryIDs []int64) error {
-	return tx.Table("account_advisory").
+func publishAdvisoryNotifications(writer mqueue.Writer, orgID string, advisories []ntf.Advisory,
+	markNotified func([]int64) error) error {
+	for batch := range slices.Chunk(advisories, maxAdvisoriesPerNotification) {
+		if err := publishAdvisoryNotificationBatch(writer, orgID, batch, markNotified); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func publishAdvisoryNotificationBatch(writer mqueue.Writer, orgID string, advisories []ntf.Advisory,
+	markNotified func([]int64) error) error {
+	events := make([]ntf.Event, 0, len(advisories))
+	for _, advisory := range advisories {
+		events = append(events, ntf.Event{Payload: advisory, Metadata: ntf.Metadata{}})
+	}
+	notif, err := ntf.MakeAccountNotification(orgID, ntf.NewAdvisoryEvent, events)
+	if err != nil {
+		return err
+	}
+	msg, err := mqueue.MessageFromJSON(orgID, notif, nil)
+	if err != nil {
+		return err
+	}
+
+	if len(msg.Value) > maxAdvisoryNotificationBytes {
+		if len(advisories) == 1 {
+			return fmt.Errorf("notification for advisory %d is %d bytes, exceeding the %d-byte limit",
+				advisories[0].AdvisoryID, len(msg.Value), maxAdvisoryNotificationBytes)
+		}
+		mid := len(advisories) / 2
+		if err := publishAdvisoryNotificationBatch(writer, orgID, advisories[:mid], markNotified); err != nil {
+			return err
+		}
+		return publishAdvisoryNotificationBatch(writer, orgID, advisories[mid:], markNotified)
+	}
+
+	if err := writer.WriteMessages(base.Context, msg); err != nil {
+		return err
+	}
+	advisoryIDs := make([]int64, 0, len(advisories))
+	for _, advisory := range advisories {
+		advisoryIDs = append(advisoryIDs, advisory.AdvisoryID)
+	}
+	return markNotified(advisoryIDs)
+}
+
+func markAdvisoriesNotified(db *gorm.DB, rhAccountID int, advisoryIDs []int64) error {
+	return db.Table("account_advisory").
 		Where("rh_account_id = ? AND advisory_id IN (?)", rhAccountID, advisoryIDs).
 		Update("notified", time.Now()).Error
 }

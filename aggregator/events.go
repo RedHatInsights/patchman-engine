@@ -113,9 +113,10 @@ func groupAdvisoryUpdates(events []mqueue.AdvisoryUpdateEvent) []advisoryRecount
 func processAdvisoryBatch(ctx context.Context, requests []advisoryRecount) error {
 	utils.LogInfo("advisory_count", len(requests), "refreshing account advisory caches")
 
+	db := database.DB(ctx)
 	accountAdvisories := make(map[int][]int64)
 	for _, req := range requests {
-		err := recountAdvisory(ctx, req.RhAccountID, req.WorkspaceID, req.AdvisoryID, req.ProducedAt)
+		err := recountAdvisory(db, req.RhAccountID, req.WorkspaceID, req.AdvisoryID, req.ProducedAt)
 		if err != nil {
 			utils.LogError("err", err, "rh_account_id", req.RhAccountID,
 				"failed to refresh account advisory caches")
@@ -125,7 +126,7 @@ func processAdvisoryBatch(ctx context.Context, requests []advisoryRecount) error
 	}
 
 	for rhAccountID, advisoryIDs := range accountAdvisories {
-		if err := publishNewAdvisoryNotification(rhAccountID, advisoryIDs); err != nil {
+		if err := publishNewAdvisoryNotification(db, rhAccountID, advisoryIDs); err != nil {
 			utils.LogError("err", err, "rh_account_id", rhAccountID, "failed to publish new advisory notification")
 			return base.WrapFatalKafkaError(err, "publish new advisory notification")
 		}
@@ -140,9 +141,9 @@ func advisoryRecountLockKey(rhAccountID int, workspaceID uuid.UUID, advisoryID i
 	return fmt.Sprintf("%d/%s/%d", rhAccountID, workspaceID, advisoryID)
 }
 
-func recountAdvisory(ctx context.Context, rhAccountID int, workspaceID uuid.UUID, advisoryID int64,
+func recountAdvisory(db *gorm.DB, rhAccountID int, workspaceID uuid.UUID, advisoryID int64,
 	producedAt time.Time) error {
-	return database.DB(ctx).Transaction(func(tx *gorm.DB) error {
+	return db.Transaction(func(tx *gorm.DB) error {
 		// Serialize this key even when account_advisory SELECT ... FOR UPDATE returns nothing
 		// so an older upsert can overwrite newer counts or a delayed delete can remove a fresh row.
 		err := tx.Exec("SELECT pg_advisory_xact_lock(?::integer, hashtext(?))",
