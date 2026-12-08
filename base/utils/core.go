@@ -17,6 +17,7 @@ import (
 	"github.com/bytedance/sonic"
 	"github.com/google/uuid"
 	"github.com/joho/godotenv"
+	log "github.com/sirupsen/logrus"
 )
 
 var uuidRegex = regexp.MustCompile("^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$")
@@ -146,6 +147,12 @@ func TestLoadEnv(files ...string) {
 // LogPanics Catches panics, and logs them to stderr, then exit conditionally
 func LogPanics(exitAfterLogging bool) {
 	if obj := recover(); obj != nil {
+		if entry, ok := obj.(*log.Entry); ok && entry != nil {
+			obj = entry.Message
+			if err, ok := entry.Data["err"].(error); ok {
+				obj = err
+			}
+		}
 		stack := string(debug.Stack())
 		stackLine := strings.ReplaceAll(stack, "\n", "|")
 		LogError("err", obj, "stack", stackLine, "Panicked")
