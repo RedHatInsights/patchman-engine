@@ -83,10 +83,12 @@ func HandleDelete(ctx context.Context, event mqueue.PlatformEvent) error {
 		return errors.Wrap(err, "Could not delete system")
 	}
 
-	// mark system as stale and let system_culling job remove it later
+	// Expire the timestamps so system culling marks the system stale before deleting it.
 	query := database.DB(ctx).Model(&models.SystemInventory{}).Where("inventory_id = ?", event.ID).
 		Updates(map[string]interface{}{
-			"culled_timestamp": gorm.Expr("NOW()"),
+			"stale_timestamp":         gorm.Expr("NOW()"),
+			"stale_warning_timestamp": gorm.Expr("NOW()"),
+			"culled_timestamp":        gorm.Expr("NOW()"),
 		})
 	err = query.Error
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 	"app/base/utils"
 	"app/tasks"
 	"context"
+	"database/sql"
 	"slices"
 	"time"
 
@@ -19,20 +20,20 @@ import (
 
 func runSystemCulling(writer mqueue.Writer) error {
 	return tasks.WithTx(func(tx *gorm.DB) error {
-		nDeleted, err := deleteCulledSystems(tx, tasks.DeleteCulledSystemsLimit)
-		if err != nil {
-			return errors.Wrap(err, "Delete culled")
-		}
-		utils.LogInfo("nDeleted", nDeleted, "Culled systems deleted")
-		deletedCulledSystemsCnt.Add(float64(nDeleted))
-
-		// marking systems as "stale"
+		// Publish recounts while the affected advisory IDs are still available.
 		nMarked, err := markSystemsStale(tx, tasks.DeleteCulledSystemsLimit, writer)
 		utils.LogInfo("nMarked", nMarked, "Stale systems marked")
 		staleSystemsMarkedCnt.Add(float64(nMarked))
 		if err != nil {
 			return errors.Wrap(err, "Mark stale")
 		}
+
+		nDeleted, err := deleteCulledSystems(tx, tasks.DeleteCulledSystemsLimit)
+		if err != nil {
+			return errors.Wrap(err, "Delete culled")
+		}
+		utils.LogInfo("nDeleted", nDeleted, "Culled systems deleted")
+		deletedCulledSystemsCnt.Add(float64(nDeleted))
 
 		// pruning deleted_system
 		nPruned, err := pruneDeletedSystems(tx, tasks.DeleteCulledSystemsLimit)
@@ -48,8 +49,9 @@ func runSystemCulling(writer mqueue.Writer) error {
 // systems are deleted in independent transactions to avoid locking multiple rows for long time
 func deleteCulledSystems(tx *gorm.DB, limitDeleted int) (nDeleted int64, err error) {
 	var inventoryIDs []uuid.UUID
+	cutoff := time.Now()
 	err = tx.Model(&models.SystemInventory{}).
-		Where("culled_timestamp < ?", time.Now()).
+		Where("stale AND culled_timestamp < ?", cutoff).
 		Order("id").
 		Limit(limitDeleted).
 		Pluck("inventory_id", &inventoryIDs).Error
@@ -60,7 +62,14 @@ func deleteCulledSystems(tx *gorm.DB, limitDeleted int) (nDeleted int64, err err
 	for _, id := range inventoryIDs {
 		var rowsAffected int64
 		delErr := tasks.CancelableDB().Transaction(func(tx2 *gorm.DB) error {
-			res := tx2.Exec("select delete_system(?)", id)
+			// Recheck eligibility while locking the row in case a host renewed after the scan.
+			res := tx2.Exec(`
+				WITH culled AS MATERIALIZED (
+					SELECT inventory_id FROM system_inventory
+					 WHERE inventory_id = ? AND stale AND culled_timestamp < ?
+					 FOR UPDATE
+				)
+				SELECT delete_system(inventory_id) FROM culled`, id, cutoff)
 			if res.Error != nil {
 				return res.Error
 			}
@@ -77,8 +86,10 @@ func deleteCulledSystems(tx *gorm.DB, limitDeleted int) (nDeleted int64, err err
 	return nDeleted, nil
 }
 
-// each update runs in its own transaction to avoid holding locks across many rows
 const advisoryUpdateBatchSize = 1000
+
+// Older inventory delete events may have set only the culling timestamp.
+const staleAtCutoffSQL = `(CASE WHEN culled_timestamp < @cutoff THEN TRUE ELSE stale_warning_timestamp < @cutoff END)`
 
 type staleSystemCandidate struct {
 	RhAccountID int   `gorm:"column:rh_account_id"`
@@ -99,7 +110,7 @@ func markSystemsStale(tx *gorm.DB, markedLimit int, writer mqueue.Writer) (nMark
 	}
 	err = tx.Model(&models.SystemInventory{}).
 		Select("rh_account_id, id").
-		Where("stale != (stale_warning_timestamp < ?)", now).
+		Where("stale <> "+staleAtCutoffSQL, sql.Named("cutoff", now)).
 		Order("rh_account_id").Order("id").
 		Limit(markedLimit).
 		Find(&candidates).Error
@@ -141,6 +152,7 @@ func markSystemsStale(tx *gorm.DB, markedLimit int, writer mqueue.Writer) (nMark
 	return nMarked, nil
 }
 
+// Update one system per transaction to avoid holding locks across many rows.
 func updateSystemStale(db *gorm.DB, candidate staleSystemCandidate, cutoff time.Time) (*staleSystemChange, error) {
 	change := &staleSystemChange{Candidate: candidate}
 	updated := false
@@ -150,12 +162,11 @@ func updateSystemStale(db *gorm.DB, candidate staleSystemCandidate, cutoff time.
 		}
 		result := tx.Raw(`
 			UPDATE system_inventory
-			   SET stale = (stale_warning_timestamp < ?)
-			 WHERE rh_account_id = ?
-			   AND id = ?
-			   AND stale_warning_timestamp IS NOT NULL
-			   AND stale IS DISTINCT FROM (stale_warning_timestamp < ?)
-			RETURNING workspace_id`, cutoff, candidate.RhAccountID, candidate.ID, cutoff).Scan(&row)
+			   SET stale = `+staleAtCutoffSQL+`
+			 WHERE rh_account_id = @accountID AND id = @systemID
+			   AND stale <> `+staleAtCutoffSQL+`
+			RETURNING workspace_id`, sql.Named("cutoff", cutoff), sql.Named("accountID", candidate.RhAccountID),
+			sql.Named("systemID", candidate.ID)).Scan(&row)
 		if result.Error != nil {
 			return result.Error
 		}

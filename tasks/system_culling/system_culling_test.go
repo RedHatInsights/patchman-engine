@@ -303,6 +303,38 @@ func TestMarkSystemsStalePublishFailureStopsBeforeNextCandidate(t *testing.T) {
 	assert.False(t, secondStale, "later candidates are not processed after publication fails")
 }
 
+func TestCullingPublishesBeforeDeletingActiveSystem(t *testing.T) {
+	utils.SkipWithoutDB(t)
+	utils.TestLoadEnv("conf/test.env")
+	core.SetupTestEnvironment()
+
+	// An older inventory delete event only set the culling timestamp.
+	inventory := createStaleRecountFixture(t, false, time.Now().Add(time.Hour))
+	db := database.TestDB()
+	assert.NoError(t, db.Model(inventory).Updates(map[string]interface{}{
+		"culled_timestamp":        staleDate,
+		"stale_warning_timestamp": nil,
+	}).Error)
+
+	deleted, err := deleteCulledSystems(db, 1)
+	assert.NoError(t, err)
+	assert.Zero(t, deleted, "the deletion pass must leave active systems for the stale pass")
+
+	writer := &staleRecountTestWriter{
+		t:             t,
+		systemID:      inventory.ID,
+		accountID:     inventory.RhAccountID,
+		workspace:     inventory.WorkspaceID,
+		expectedStale: true,
+	}
+	assert.NoError(t, runSystemCulling(writer))
+	assert.Len(t, writer.events, 1)
+	var remaining int64
+	assert.NoError(t, db.Model(&models.SystemInventory{}).
+		Where("rh_account_id = ? AND id = ?", inventory.RhAccountID, inventory.ID).Count(&remaining).Error)
+	assert.Zero(t, remaining)
+}
+
 func TestCullSystems(t *testing.T) {
 	utils.SkipWithoutDB(t)
 	utils.TestLoadEnv("conf/test.env")
@@ -320,6 +352,7 @@ func TestCullSystems(t *testing.T) {
 			WorkspaceID:     database.TestWorkspace1UUID(),
 			WorkspaceName:   database.TestWorkspace1NamePtr(),
 			CulledTimestamp: &staleDate,
+			Stale:           true,
 		}
 		assert.NoError(t, database.TestDB().Create(&inv).Error)
 		assert.NoError(t, database.TestDB().Create(&models.SystemPatch{
