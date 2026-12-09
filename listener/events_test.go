@@ -38,6 +38,8 @@ func TestUpdateSystem(t *testing.T) {
 }
 
 func TestDeleteSystem(t *testing.T) {
+	utils.SkipWithoutDB(t)
+	core.SetupTestEnvironment()
 	deleteData(t)
 	createTestSystemInDB(t, testInventoryID, 1, testInventoryID.String())
 
@@ -45,6 +47,12 @@ func TestDeleteSystem(t *testing.T) {
 	err := HandleDelete(base.Context, deleteEvent)
 	assert.NoError(t, err)
 	assertSystemCulled(t)
+	var system models.SystemInventory
+	assert.NoError(t, database.TestDB().Take(&system, "inventory_id = ?", testInventoryID).Error)
+	assert.NotNil(t, system.CulledTimestamp)
+	assert.Equal(t, system.CulledTimestamp, system.StaleTimestamp)
+	assert.Equal(t, system.CulledTimestamp, system.StaleWarningTimestamp)
+	assert.False(t, system.Stale, "culling must publish the stale transition")
 	deleteData(t)
 }
 
