@@ -4,9 +4,20 @@ on:
   push:
     branches:
     - master
+  pull_request:
+    branches:
+    - master
+    types: [closed]
 
 jobs:
-  build:
+  release:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.pull_request.merged &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.event.pull_request.head.ref, 'version/'))
+    concurrency:
+      group: semantic-release-${{ github.event.pull_request.merge_commit_sha || 'prepare' }}
     runs-on: ubuntu-latest
     steps:
     - name: Generate token
@@ -15,9 +26,13 @@ jobs:
       with:
         client-id: ${{ secrets.SEMANTIC_RELEASE_APP_ID }}
         private-key: ${{ secrets.SEMANTIC_RELEASE_PK }}
+        permission-contents: write
+        permission-pull-requests: ${{ github.event_name == 'push' && 'write' || '' }}
     - uses: actions/checkout@v7
       with:
         token: "${{ steps.app-token.outputs.token }}"
+        ref: ${{ github.event.pull_request.merge_commit_sha || 'master' }}
+        fetch-depth: 0
     - name: Configure SSH commit signing
       env:
         SIGNING_KEY: ${{ secrets.SEMANTIC_RELEASE_SIGNING_KEY }}
@@ -31,17 +46,19 @@ jobs:
         git config --global tag.gpgSign true
         git config --global user.name 'vmaas-bot'
         git config --global user.email '40663028+vmaas-bot@users.noreply.github.com'
-    - name: increment version, commit, push
-      run: |
-        DOC_FILE="docs/v3/openapi.json docs/admin/openapi.json"
-        CLOWDER_FILE=deploy/clowdapp.yaml
-        VERSION=$(cat VERSION)
-        [ "$(git log -1 --pretty=%B)" == "$VERSION" ] && exit 0
-        RELEASE_TYPE=$(git log -1 | tail -n1) # Check release type (/major, /minor, /patch (default))
-        VERSION_NEXT=$(./scripts/increment_version.sh $VERSION $RELEASE_TYPE)
-        sed -i 's|\("version": "\)[^"]*\("\)$|'"\1$VERSION_NEXT\2|;" $DOC_FILE
-        echo $VERSION_NEXT >VERSION
-        #git commit -am "${VERSION_NEXT}"
-        #git push
-        git tag "${VERSION_NEXT}" -m "${VERSION_NEXT}"
-        git push origin "${VERSION_NEXT}"
+    - name: Open release PR
+      if: github.event_name == 'push'
+      env:
+        BEFORE_SHA: ${{ github.event.before }}
+        GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        RELEASE_BOT: ${{ steps.app-token.outputs.app-slug }}[bot]
+      run: bash scripts/semantic_release.sh open_release_pr
+
+    - name: Tag merged release
+      if: >-
+        github.event_name == 'pull_request' &&
+        github.event.pull_request.user.login == format('{0}[bot]', steps.app-token.outputs.app-slug)
+      env:
+        MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        PR_HEAD: ${{ github.event.pull_request.head.ref }}
+      run: bash scripts/semantic_release.sh tag_merged_release
