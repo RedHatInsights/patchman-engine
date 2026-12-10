@@ -41,7 +41,7 @@ jobs:
         VERSION_NEXT=$(./scripts/increment_version.sh $VERSION $RELEASE_TYPE)
         sed -i 's|\("version": "\)[^"]*\("\)$|'"\1$VERSION_NEXT\2|;" $DOC_FILE
         echo $VERSION_NEXT >VERSION
-        git commit -am "${VERSION_NEXT}"
-        git push
+        #git commit -am "${VERSION_NEXT}"
+        #git push
         git tag "${VERSION_NEXT}" -m "${VERSION_NEXT}"
         git push origin "${VERSION_NEXT}"
