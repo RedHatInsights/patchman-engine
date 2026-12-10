@@ -33,7 +33,8 @@ func getUnnotifiedAdvisories(tx *gorm.DB, rhAccountID int, advisoryIDs []int64) 
 		Select("DISTINCT am.id as advisory_id, am.name as advisory_name, at.name as advisory_type, am.synopsis").
 		Joins("INNER JOIN advisory_metadata am ON am.id = aa.advisory_id").
 		Joins("INNER JOIN advisory_type at ON at.id = am.advisory_type_id").
-		Where("aa.rh_account_id = ? AND aa.advisory_id = ANY(?::bigint[]) AND aa.notified IS NULL AND aa.systems_installable > 0",
+		Where("aa.notified IS NULL AND aa.systems_installable > 0").
+		Where("aa.rh_account_id = ? AND aa.advisory_id = ANY(?::bigint[])",
 			rhAccountID, pq.Array(advisoryIDs)).
 		Order("am.name ASC").
 		Scan(&advisories).Error
