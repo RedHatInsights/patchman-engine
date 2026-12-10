@@ -171,6 +171,7 @@ func setAdvisoryUpdated(t *testing.T, advisoryID int64, installable int, updated
 		}).Error)
 }
 
+// nolint: funlen
 func TestRecountUsesCountSnapshotTimestamp(t *testing.T) {
 	utils.SkipWithoutDB(t)
 	core.SetupTestEnvironment()
@@ -211,13 +212,13 @@ func TestRecountUsesCountSnapshotTimestamp(t *testing.T) {
 		if err := database.TestDB().Model(&models.SystemInventory{}).
 			Where("rh_account_id = ? AND id = ?", inventory.RhAccountID, inventory.ID).
 			Update("stale", true).Error; err != nil {
-			tx.AddError(err)
+			_ = tx.AddError(err)
 			return
 		}
 		var err error
 		producedAt, err = database.Now(database.TestDB())
 		if err != nil {
-			tx.AddError(err)
+			_ = tx.AddError(err)
 		}
 	}))
 	t.Cleanup(func() {
