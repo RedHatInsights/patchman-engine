@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-export PKG SERVICE TEST
+export PKG SERVICE TEST TOPIC
 
 ifneq ($(shell command -v podman-compose 2>/dev/null),)
 COMPOSE_CMD ?= podman-compose
@@ -13,6 +13,7 @@ test_compose = $(COMPOSE_CMD) -p patchman-engine-test -f docker-compose.test.yml
 start_test_services = $(test_compose) up --build -d db kafka platform
 
 .PHONY: help dev-up dev-down dev-stop dev-psql test test-down test-psql test-one
+.PHONY: kafka-shell kafka-topics kafka-consume kafka-produce
 
 help:
 	@printf '%s\n' \
@@ -23,7 +24,11 @@ help:
 		'make test      Run the full test suite' \
 		'make test-down Stop and remove the test services' \
 		'make test-psql Open a database shell in the test stack' \
-		'make test-one  Run one test (PKG=./package TEST=TestName)'
+		'make test-one  Run one test (PKG=./package TEST=TestName)' \
+		'make kafka-shell   Open a shell in the dev Kafka service' \
+		'make kafka-topics  List dev Kafka topics' \
+		'make kafka-consume Read a topic from the beginning (TOPIC required)' \
+		'make kafka-produce Send records from stdin (TOPIC required)'
 
 dev-up:
 	$(dev_compose) up --build -d
@@ -51,3 +56,17 @@ test-one:
 	@: "$${PKG:?Set PKG=./package}" "$${TEST:?Set TEST=TestName}"
 	$(start_test_services)
 	$(test_compose) run --rm --no-deps -T test ./scripts/go_test_db.sh "$$PKG" "$$TEST"
+
+kafka-shell:
+	$(dev_compose) exec kafka bash
+
+kafka-topics:
+	$(dev_compose) exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
+
+kafka-consume:
+	$(dev_compose) exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 \
+		--topic="$${TOPIC:?TOPIC is required}" --from-beginning
+
+kafka-produce:
+	$(dev_compose) exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:9092 \
+		--topic="$${TOPIC:?TOPIC is required}"

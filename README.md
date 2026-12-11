@@ -101,16 +101,13 @@ export $(cat conf/local.env conf/database_admin.env | xargs ) 2>/dev/null; ./dev
 ~~~
 
 #### Kafka control
-Control and inspect the Kafka instance using:
+Use these commands with the dev stack running. The consumer reads from the beginning of the topic until interrupted. The producer reads one record per line from stdin. Open the Kafka shell for other broker commands.
 ~~~bash
-podman-compose exec kafka bash # enter kafka component and run inside:
-/usr/bin/kafka-topics --list --bootstrap-server=kafka:9092 # show created topics
-
-# list all messages sent to a topic
-/usr/bin/kafka-console-consumer --bootstrap-server=kafka:9092 --topic platform.inventory.events --from-beginning
-
-# send debugging message to a topic
-echo '{"id":"00000000-0000-0000-0000-000000000002"}' | /usr/bin/kafka-console-producer --broker-list kafka:9092 --topic patchman.evaluator.upload
+make kafka-topics
+make kafka-consume TOPIC=platform.inventory.events
+echo "{\"id\":\"00000000-0000-0000-0000-000000000002\"}" |
+    make kafka-produce TOPIC=patchman.evaluator.upload
+make kafka-shell
 ~~~
 
 ### OpenAPI docs
