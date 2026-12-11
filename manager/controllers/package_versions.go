@@ -62,6 +62,8 @@ func packageVersionsQuery(db *gorm.DB, acc int, workspaceIDs []string, packageNa
 // @Param    limit          query   int     false   "Limit for paging" minimum(1) maximum(100)
 // @Param    offset         query   int     false   "Offset for paging"
 // @Param    package_name    path    string    true  "Package name"
+// @Param    sort            query   string    false "Sort field" Enums(evra)
+// @Param    search          query   string    false "Find matching text"
 // @Success 200 {object} PackageVersionsResponse
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 404 {object} utils.ErrorResponse

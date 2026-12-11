@@ -244,7 +244,7 @@ func systemsListResponse(c *gin.Context, query *gorm.DB, meta *ListMeta, params 
 // @Produce  json
 // @Param    limit      query   int     false   "Limit for paging" minimum(1) maximum(100)
 // @Param    offset     query   int     false   "Offset for paging"
-// @Param    sort       query   string  false   "Sort field" Enums(id,display_name,last_upload,rhsa_count,rhba_count,rhea_count,other_count,stale,packages_installed,baseline_name,groups,satellite_managed,built_pkgcache)
+// @Param    sort       query   string  false   "Sort field" Enums(id,display_name,last_upload,rhsa_count,rhba_count,rhea_count,other_count,stale,packages_installed,baseline_name,groups,satellite_managed,built_pkgcache,template_name,osname,osmajor,osminor)
 // @Param    search     query   string  false   "Find matching text"
 // @Param    filter[id]                     query   string  false   "Filter"
 // @Param    filter[display_name]           query   string  false   "Filter"
@@ -266,6 +266,7 @@ func systemsListResponse(c *gin.Context, query *gorm.DB, meta *ListMeta, params 
 // @Param    filter[packages_installed]     query   int    false   "Filter"
 // @Param    filter[packages_installable]   query   int    false   "Filter"
 // @Param    filter[packages_applicable]    query   int    false   "Filter"
+// @Param    filter[packages_updatable]     query   int    false   "Filter"
 // @Param    filter[stale_timestamp]        query   string  false   "Filter"
 // @Param    filter[stale_warning_timestamp] query  string  false   "Filter"
 // @Param    filter[culled_timestamp]       query   string  false   "Filter"
@@ -293,6 +294,7 @@ func systemsListResponse(c *gin.Context, query *gorm.DB, meta *ListMeta, params 
 // @Param    filter[system_profile][intersystems]                   query   string  false   "Filter systems by intersystems"
 // @Param    filter[system_profile][oracle_db]                      query   string  false   "Filter systems by oracle_db"
 // @Param    filter[system_profile][rhel_ai]                        query   string  false   "Filter systems by rhel_ai"
+// @Param    filter[system_profile][satellite]                      query   string  false   "Filter systems by satellite"
 // @Success 200 {object} SystemsResponse
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
@@ -316,7 +318,7 @@ func SystemsListHandler(c *gin.Context) {
 // @Param    body       body    SystemsListPostRequest true "Inventory IDs"
 // @Param    limit      query   int     false   "Limit for paging" minimum(1) maximum(100)
 // @Param    offset     query   int     false   "Offset for paging"
-// @Param    sort       query   string  false   "Sort field" Enums(id,display_name,last_upload,rhsa_count,rhba_count,rhea_count,other_count,stale,packages_installed,baseline_name,groups,satellite_managed,built_pkgcache)
+// @Param    sort       query   string  false   "Sort field" Enums(id,display_name,last_upload,rhsa_count,rhba_count,rhea_count,other_count,stale,packages_installed,baseline_name,groups,satellite_managed,built_pkgcache,template_name,osname,osmajor,osminor)
 // @Param    search     query   string  false   "Find matching text"
 // @Param    filter[display_name]           query   string  false   "Filter"
 // @Param    filter[last_evaluation]        query   string  false   "Filter"
@@ -337,6 +339,7 @@ func SystemsListHandler(c *gin.Context) {
 // @Param    filter[packages_installed]     query   int    false   "Filter"
 // @Param    filter[packages_installable]   query   int    false   "Filter"
 // @Param    filter[packages_applicable]    query   int    false   "Filter"
+// @Param    filter[packages_updatable]     query   int    false   "Filter"
 // @Param    filter[stale_timestamp]        query   string  false   "Filter"
 // @Param    filter[stale_warning_timestamp] query  string  false   "Filter"
 // @Param    filter[culled_timestamp]       query   string  false   "Filter"
@@ -364,6 +367,7 @@ func SystemsListHandler(c *gin.Context) {
 // @Param    filter[system_profile][intersystems]                   query   string  false   "Filter systems by intersystems"
 // @Param    filter[system_profile][oracle_db]                      query   string  false   "Filter systems by oracle_db"
 // @Param    filter[system_profile][rhel_ai]                        query   string  false   "Filter systems by rhel_ai"
+// @Param    filter[system_profile][satellite]                      query   string  false   "Filter systems by satellite"
 // @Success 200 {object} SystemsResponse
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
@@ -396,7 +400,7 @@ func SystemsListPostHandler(c *gin.Context) {
 // @Produce  json
 // @Param    limit      query   int     false   "Limit for paging" minimum(1) maximum(100)
 // @Param    offset     query   int     false   "Offset for paging"
-// @Param    sort       query   string  false   "Sort field" Enums(id,display_name,last_upload,rhsa_count,rhba_count,rhea_count,other_count,stale,packages_installed,baseline_name,satellite_managed,built_pkgcache)
+// @Param    sort       query   string  false   "Sort field" Enums(id,display_name,last_upload,rhsa_count,rhba_count,rhea_count,other_count,stale,packages_installed,baseline_name,groups,satellite_managed,built_pkgcache,template_name,osname,osmajor,osminor)
 // @Param    search     query   string  false   "Find matching text"
 // @Param    filter[id]                     query   string  false   "Filter"
 // @Param    filter[display_name]           query   string  false   "Filter"
@@ -418,6 +422,7 @@ func SystemsListPostHandler(c *gin.Context) {
 // @Param    filter[packages_installed]     query   int     false   "Filter"
 // @Param    filter[packages_installable]   query   int     false   "Filter"
 // @Param    filter[packages_applicable]    query   int     false   "Filter"
+// @Param    filter[packages_updatable]     query   int    false   "Filter"
 // @Param    filter[stale_timestamp]        query   string  false   "Filter"
 // @Param    filter[stale_warning_timestamp] query  string  false   "Filter"
 // @Param    filter[culled_timestamp]       query   string  false   "Filter"
@@ -445,6 +450,7 @@ func SystemsListPostHandler(c *gin.Context) {
 // @Param    filter[system_profile][intersystems]                   query   string  false   "Filter systems by intersystems"
 // @Param    filter[system_profile][oracle_db]                      query   string  false   "Filter systems by oracle_db"
 // @Param    filter[system_profile][rhel_ai]                        query   string  false   "Filter systems by rhel_ai"
+// @Param    filter[system_profile][satellite]                      query   string  false   "Filter systems by satellite"
 // @Success 200 {object} IDsSatelliteManagedResponse
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse

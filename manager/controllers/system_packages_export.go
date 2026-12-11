@@ -16,6 +16,7 @@ type SystemPackageInline struct {
 	LatestApplicable  string `json:"latest_applicable" csv:"latest_applicable"`
 }
 
+// nolint: lll
 // @Summary Show me details about a system packages by given inventory id
 // @Description Show me details about a system packages by given inventory id. Export endpoints are not paginated.
 // @ID exportSystemPackages
@@ -24,11 +25,13 @@ type SystemPackageInline struct {
 // @Produce  json
 // @Param    inventory_id    path    string   true "Inventory ID"
 // @Param    search          query   string  false   "Find matching text"
+// @Param    sort            query   string  false   "Sort field" Enums(name,evra,summary,description,updatable,update_status)
 // @Param    filter[name]            query   string  false "Filter"
 // @Param    filter[description]     query   string  false "Filter"
 // @Param    filter[evra]            query   string  false "Filter"
 // @Param    filter[summary]         query   string  false "Filter"
 // @Param    filter[updatable]       query   bool    false "Filter"
+// @Param    filter[update_status]   query   string  false "Filter"
 // @Success 200 {array} SystemPackageInline
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 404 {object} utils.ErrorResponse
