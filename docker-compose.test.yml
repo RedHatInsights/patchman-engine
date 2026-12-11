@@ -1,6 +1,5 @@
 services:
   db:
-    container_name: db
     build:
       context: .
       dockerfile: dev/database/Dockerfile
@@ -11,7 +10,6 @@ services:
       - ./conf/database.env
 
   kafka:
-    container_name: kafka
     build:
       context: .
       dockerfile: ./dev/kafka/Dockerfile
@@ -31,7 +29,6 @@ services:
     restart: always
 
   platform:
-    container_name: platform
     build:
       context: .
       dockerfile: Dockerfile
@@ -43,6 +40,7 @@ services:
       - ./conf/common.env
       - ./conf/platform.env
       - ./conf/gorun.env
+    user: root
     command: ./dev/scripts/docker-compose-entrypoint.sh platform
     restart: unless-stopped
     ports:
@@ -58,7 +56,6 @@ services:
       - label=disable
 
   test:
-    container_name: test
     image: patchman-engine-app
     env_file:
       - ./conf/common.env

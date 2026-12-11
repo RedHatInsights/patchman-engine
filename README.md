@@ -85,9 +85,14 @@ cp .vscode/settings.example.json .vscode/settings.json
 ~~~
 
 #### Access to the dev/test database
-While podman-compose (either dev or test) is running, execute the following to access the database directly:
+While the dev stack is running, execute the following to access the database directly:
 ~~~bash
-podman exec -it db psql -d patchman -U admin
+podman-compose exec db psql -d patchman -U admin
+~~~
+
+For direct test Compose use, run:
+~~~bash
+podman-compose -f docker-compose.test.yml exec db psql -d patchman -U admin
 ~~~
 
 or locally using `psql.sh`, as follows:
