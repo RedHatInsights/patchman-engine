@@ -19,32 +19,33 @@ System Patch Manager is one of the applications for [console.redhat.com](https:/
 - [Profiling](#profiling)
 
 ## Development environment
-Ensure that you have Go and Podman installed.
+Ensure that you have Go, GNU Make, and either Podman with `podman-compose` or Docker with the `docker compose` plugin installed. The Make targets use `podman-compose` when it is on `PATH`. They use `docker compose` when `podman-compose` is unavailable.
 
 ### Running locally
-Use `podman-compose` (or `docker compose`) to deploy the individual project components and supporting containers that simulate the CMSfR platform and database:
+Build and start the individual project components and supporting containers that simulate the CMSfR platform and database with these commands.
 ~~~bash
-podman-compose up --build # Build images if needed and start containers
-podman-compose down       # Stop and remove containers
+make dev-up
+make dev-down
 ~~~
+To select a provider explicitly, set `COMPOSE_CMD`, for example `make dev-up COMPOSE_CMD='docker compose'`.
 
 #### Run with monitoring
-Use `--profile monitoring` to run local `prometheus` and `grafana`, for example:
+Set the `monitoring` profile to run local `prometheus` and `grafana` with this command.
 ~~~bash
-podman-compose --profile monitoring up
+COMPOSE_PROFILES=monitoring make dev-up
 ~~~
 Grafana is available at <http://localhost:3000> and Prometheus at <http://localhost:9090>.
 
 #### Run a component in the host OS
-Run a single component in the host OS while running the rest in podman-compose:
+Run a single component in the host OS while the rest of the stack is running. Use the selected Compose command directly to stop that component.
 ~~~bash
-podman-compose stop evaluator_upload # stop a single component using podman-compose
+podman-compose stop evaluator_upload # or: docker compose stop evaluator_upload
 export $(xargs < conf/local.env)
 ./scripts/entrypoint.sh evaluator # (or listener, or manager) run the component in the host OS
 ~~~
 
 ### Local app requests
-When podman-compose is running, use dev shell scripts to test the app:
+When the dev Compose stack is running, use dev shell scripts to test the app.
 ~~~bash
 cd dev/scripts
 ./systems_list.sh         # show systems
@@ -155,7 +156,7 @@ The app can be profiled using [/net/http/pprof](https://pkg.go.dev/net/http/ppro
 
 ### Local development
 1. Set `ENABLE_PROFILE=true` in the `conf/common.env`.
-2. Run `podman-compose up --build`.
+2. Run `make dev-up`.
 3. Run `go tool pprof http://localhost:{port}/debug/pprof/{heap|profile|block|mutex}` with:
     - `9000` - manager,
     - `9002` - listener,
