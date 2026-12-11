@@ -10,14 +10,16 @@ dev_compose = $(COMPOSE_CMD) -f docker-compose.yml
 test_compose = $(COMPOSE_CMD) -p patchman-engine-test -f docker-compose.test.yml
 start_test_services = $(test_compose) up --build -d db kafka platform
 
-.PHONY: help dev-up dev-down test test-down
+.PHONY: help dev-up dev-down dev-psql test test-down test-psql
 
 help:
 	@printf '%s\n' \
 		'make dev-up    Build and start the dev stack' \
 		'make dev-down  Stop and remove the dev containers' \
+		'make dev-psql  Open a database shell in the dev stack' \
 		'make test      Run the full test suite' \
-		'make test-down Stop and remove the test services'
+		'make test-down Stop and remove the test services' \
+		'make test-psql Open a database shell in the test stack'
 
 dev-up:
 	$(dev_compose) up --build -d
@@ -25,9 +27,15 @@ dev-up:
 dev-down:
 	$(dev_compose) down
 
+dev-psql:
+	$(dev_compose) exec db sh -c 'exec psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
 test:
 	$(start_test_services)
 	$(test_compose) run --rm --no-deps -T test
 
 test-down:
 	$(test_compose) down
+
+test-psql:
+	$(test_compose) exec db sh -c 'exec psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'

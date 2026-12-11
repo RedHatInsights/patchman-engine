@@ -90,17 +90,17 @@ cp .vscode/settings.example.json .vscode/settings.json
 ~~~
 
 #### Access to the dev/test database
-While the dev stack is running, execute the following to access the database directly:
+After starting the dev stack with `make dev-up`, open a database shell with:
 ~~~bash
-podman-compose exec db psql -d patchman -U admin
+make dev-psql
 ~~~
 
-For direct test Compose use, run:
+After starting the test services with `make test`, open the test database shell with:
 ~~~bash
-podman-compose -p patchman-engine-test -f docker-compose.test.yml exec db psql -d patchman -U admin
+make test-psql
 ~~~
 
-or locally using `psql.sh`, as follows:
+To connect using the host `psql` client instead, run:
 ~~~bash
 export $(cat conf/local.env conf/database_admin.env | xargs ) 2>/dev/null; ./dev/scripts/psql.sh
 ~~~
