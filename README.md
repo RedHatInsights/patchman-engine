@@ -55,11 +55,16 @@ cd dev/scripts
 ~~~
 
 ### Testing and debugging
-A large part of the application functionality is covered with tests; this requires running a test database and mocked services. All of this is encapsulated in the test configuration, which is run using podman-compose. It also includes static code analysis, database migration tests, and a Dockerfile check. It is used to check pull requests too.
+A large part of the application functionality is covered with tests; this requires running a test database and mocked services. The test configuration also includes static code analysis, database migration tests, and a Dockerfile check. It is used to check pull requests too.
 
-Use this command to run the whole test suite:
+Run the whole test suite with:
 ~~~bash
-podman-compose -f docker-compose.test.yml up --build --abort-on-container-exit
+make test
+~~~
+
+The test services use the fixed Compose project name `patchman-engine-test` and share host ports with the dev stack, so stop the dev stack before starting tests. The test database, Kafka, and platform services remain running after the suite finishes for inspection. Remove them with:
+~~~bash
+make test-down
 ~~~
 
 #### Run one or more tests instead
@@ -69,10 +74,10 @@ podman-compose -f docker-compose.test.yml up --build --abort-on-container-exit
 4. Run the same command as for the whole suite (from above).
 
 #### Run a single test locally
-After running the entire test suite (without `--abort-on-container-exit` flag), testing platform components (`kafka`, `platform`, `db`) are still up. This is especially useful when fixing a test or adding a new one.
+After running the entire test suite, testing platform components (`kafka`, `platform`, `db`) are still up. This is especially useful when fixing a test or adding a new one.
 ~~~bash
-podman-compose -f docker-compose.test.yml up --build --no-start # build images
-podman-compose -f docker-compose.test.yml run test ./scripts/go_test.sh './evaluator -run TestEvaluate' # run "TestEvaluate" test from "evaluator" component
+podman-compose -p patchman-engine-test -f docker-compose.test.yml up --build --no-start # build images
+podman-compose -p patchman-engine-test -f docker-compose.test.yml run test ./scripts/go_test.sh './evaluator -run TestEvaluate' # run "TestEvaluate" test from "evaluator" component
 ~~~
 
 #### Run tests in VS Code
@@ -92,7 +97,7 @@ podman-compose exec db psql -d patchman -U admin
 
 For direct test Compose use, run:
 ~~~bash
-podman-compose -f docker-compose.test.yml exec db psql -d patchman -U admin
+podman-compose -p patchman-engine-test -f docker-compose.test.yml exec db psql -d patchman -U admin
 ~~~
 
 or locally using `psql.sh`, as follows:
