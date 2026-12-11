@@ -67,18 +67,13 @@ The test services use the fixed Compose project name `patchman-engine-test` and 
 make test-down
 ~~~
 
-#### Run one or more tests instead
-1. Open `./scripts/go_test.sh` file.
-2. Comment out the line that runs all tests.
-3. Uncomment and modify the last line to specify one or a set of tests.
-4. Run the same command as for the whole suite (from above).
-
-#### Run a single test locally
-After running the entire test suite, testing platform components (`kafka`, `platform`, `db`) are still up. This is especially useful when fixing a test or adding a new one.
+#### Run a single test
+Use this command to run a single test inside the test container.
 ~~~bash
-podman-compose -p patchman-engine-test -f docker-compose.test.yml up --build --no-start # build images
-podman-compose -p patchman-engine-test -f docker-compose.test.yml run test ./scripts/go_test.sh './evaluator -run TestEvaluate' # run "TestEvaluate" test from "evaluator" component
+make test-one PKG=./evaluator TEST=TestEvaluate
 ~~~
+
+This refreshes the test fixtures before running the requested test. The test stack stays up for `make test-psql` and subsequent test runs.
 
 #### Run tests in VS Code
 A prerequisite is to have the [Go Extension](https://marketplace.visualstudio.com/items?itemName=golang.Go)

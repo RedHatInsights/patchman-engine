@@ -1,5 +1,7 @@
 .DEFAULT_GOAL := help
 
+export PKG TEST
+
 ifneq ($(shell command -v podman-compose 2>/dev/null),)
 COMPOSE_CMD ?= podman-compose
 else
@@ -10,7 +12,7 @@ dev_compose = $(COMPOSE_CMD) -f docker-compose.yml
 test_compose = $(COMPOSE_CMD) -p patchman-engine-test -f docker-compose.test.yml
 start_test_services = $(test_compose) up --build -d db kafka platform
 
-.PHONY: help dev-up dev-down dev-psql test test-down test-psql
+.PHONY: help dev-up dev-down dev-psql test test-down test-psql test-one
 
 help:
 	@printf '%s\n' \
@@ -19,7 +21,8 @@ help:
 		'make dev-psql  Open a database shell in the dev stack' \
 		'make test      Run the full test suite' \
 		'make test-down Stop and remove the test services' \
-		'make test-psql Open a database shell in the test stack'
+		'make test-psql Open a database shell in the test stack' \
+		'make test-one  Run one test (PKG=./package TEST=TestName)'
 
 dev-up:
 	$(dev_compose) up --build -d
@@ -39,3 +42,8 @@ test-down:
 
 test-psql:
 	$(test_compose) exec db sh -c 'exec psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
+test-one:
+	@: "$${PKG:?Set PKG=./package}" "$${TEST:?Set TEST=TestName}"
+	$(start_test_services)
+	$(test_compose) run --rm --no-deps -T test ./scripts/go_test_db.sh "$$PKG" "$$TEST"
