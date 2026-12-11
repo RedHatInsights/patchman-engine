@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-export PKG SERVICE TEST TOPIC
+export API PKG SERVICE TEST TOPIC
 
 ifneq ($(shell command -v podman-compose 2>/dev/null),)
 COMPOSE_CMD ?= podman-compose
@@ -12,7 +12,7 @@ dev_compose = $(COMPOSE_CMD) -f docker-compose.yml
 test_compose = $(COMPOSE_CMD) -p patchman-engine-test -f docker-compose.test.yml
 start_test_services = $(test_compose) up --build -d db kafka platform
 
-.PHONY: help dev-up dev-down dev-stop dev-psql test test-down test-psql test-one
+.PHONY: help dev-up dev-down dev-stop dev-psql dev-admin test test-down test-psql test-one
 .PHONY: kafka-shell kafka-topics kafka-consume kafka-produce
 
 help:
@@ -21,6 +21,7 @@ help:
 		'make dev-down  Stop and remove the dev containers' \
 		'make dev-stop  Stop one dev service (SERVICE=evaluator_upload)' \
 		'make dev-psql  Open a database shell in the dev stack' \
+		'make dev-admin Call the dev Admin API (API=/admin/sync)' \
 		'make test      Run the full test suite' \
 		'make test-down Stop and remove the test services' \
 		'make test-psql Open a database shell in the test stack' \
@@ -41,6 +42,9 @@ dev-stop:
 
 dev-psql:
 	$(dev_compose) exec db sh -c 'exec psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
+dev-admin:
+	$(dev_compose) exec -T admin curl -fsS "http://localhost:8080/api/patch$${API:?API is required}"
 
 test:
 	$(start_test_services)

@@ -124,11 +124,10 @@ Run this command to update/regenerate OpenAPI source files:
 ~~~
 
 ## Control by private API
-There is a private API accessible only from the `vmaas_sync` container, which allows triggering component routines manually. In a local environment, test it like this:
+There is a private API accessible from the `admin` container. In a local environment call it like this:
 ~~~bash
-podman exec -it patchman-engine_vmaas_sync_1 ./sync.sh         # trigger advisories syncing event.
-podman exec -it patchman-engine_vmaas_sync_1 ./re-calc.sh      # trigger systems recalculation event.
-podman exec -it patchman-engine_vmaas_sync_1 ./caches-check.sh # trigger account caches checking.
+make dev-admin API=/admin/sync      # trigger advisories syncing event.
+make dev-admin API=/admin/re-calc   # trigger systems recalculation event.
 ~~~
 
 ## VMaaS
