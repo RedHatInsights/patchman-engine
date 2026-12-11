@@ -37,9 +37,9 @@ COMPOSE_PROFILES=monitoring make dev-up
 Grafana is available at <http://localhost:3000> and Prometheus at <http://localhost:9090>.
 
 #### Run a component in the host OS
-Run a single component in the host OS while the rest of the stack is running. Use the selected Compose command directly to stop that component.
+Stop the container for a component before running that component on the host.
 ~~~bash
-podman-compose stop evaluator_upload # or: docker compose stop evaluator_upload
+make dev-stop SERVICE=evaluator_upload
 export $(xargs < conf/local.env)
 ./scripts/entrypoint.sh evaluator # (or listener, or manager) run the component in the host OS
 ~~~
