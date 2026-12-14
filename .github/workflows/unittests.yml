@@ -13,6 +13,8 @@ jobs:
 
     steps:
     - uses: actions/checkout@v7
+    - name: Validate Compose configuration
+      run: make compose-check COMPOSE_CMD='docker compose'
     - name: Run unit tests
       run: docker compose -f docker-compose.test.yml up --build --exit-code-from test
     - uses: codecov/codecov-action@v7

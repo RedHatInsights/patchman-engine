@@ -5,9 +5,6 @@ set -e -o pipefail
 # Analyse generated docs/v3/openapi.json
 ./scripts/check-openapi-docs.sh
 
-# Check dockerfiles and docker-composes consistency
-./scripts/check-dockercomposes.sh
-
 # Check if all env variables have defined value
 ./scripts/check-deploy-envs.sh
 

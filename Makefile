@@ -10,13 +10,16 @@ endif
 
 dev_compose = $(COMPOSE_CMD) -f docker-compose.yml
 test_compose = $(COMPOSE_CMD) -p patchman-engine-test -f docker-compose.test.yml
+prod_compose = $(COMPOSE_CMD) -f docker-compose.prod.yml
 start_test_services = $(test_compose) up --build -d db kafka platform
 
+.PHONY: compose-check
 .PHONY: help dev-up dev-down dev-stop dev-psql dev-admin test test-down test-psql test-one
 .PHONY: kafka-shell kafka-topics kafka-consume kafka-produce
 
 help:
 	@printf '%s\n' \
+		'make compose-check Validate the dev, test, and prod configurations' \
 		'make dev-up    Build and start the dev stack' \
 		'make dev-down  Stop and remove the dev containers' \
 		'make dev-stop  Stop one dev service (SERVICE=evaluator_upload)' \
@@ -30,6 +33,11 @@ help:
 		'make kafka-topics  List dev Kafka topics' \
 		'make kafka-consume Read a topic from the beginning (TOPIC required)' \
 		'make kafka-produce Send records from stdin (TOPIC required)'
+
+compose-check:
+	$(dev_compose) config --quiet
+	$(test_compose) config --quiet
+	$(prod_compose) config --quiet
 
 dev-up:
 	$(dev_compose) up --build -d
