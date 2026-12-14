@@ -14,6 +14,7 @@ import (
 	"github.com/bytedance/sonic"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"gorm.io/gorm"
 )
 
 var (
@@ -168,6 +169,73 @@ func setAdvisoryUpdated(t *testing.T, advisoryID int64, installable int, updated
 			"systems_applicable":  installable,
 			"updated":             updated,
 		}).Error)
+}
+
+// nolint: funlen
+func TestRecountUsesCountSnapshotTimestamp(t *testing.T) {
+	utils.SkipWithoutDB(t)
+	core.SetupTestEnvironment()
+
+	db := database.TestDB()
+	workspaceID := uuid.New()
+	inventory := models.SystemInventory{
+		InventoryID: uuid.New(),
+		RhAccountID: 1,
+		DisplayName: uuid.NewString(),
+		Tags:        []byte("[]"),
+		WorkspaceID: workspaceID,
+	}
+	assert.NoError(t, db.Create(&inventory).Error)
+	assert.NoError(t, db.Create(&models.SystemAdvisories{
+		RhAccountID: inventory.RhAccountID,
+		SystemID:    inventory.ID,
+		AdvisoryID:  1,
+		StatusID:    0,
+	}).Error)
+	t.Cleanup(func() {
+		assert.NoError(t, db.Where("rh_account_id = ? AND workspace_id = ? AND advisory_id = ?",
+			inventory.RhAccountID, workspaceID, 1).Delete(&models.AccountAdvisory{}).Error)
+		assert.NoError(t, db.Where("rh_account_id = ? AND system_id = ?",
+			inventory.RhAccountID, inventory.ID).Delete(&models.SystemAdvisories{}).Error)
+		assert.NoError(t, db.Where("rh_account_id = ? AND id = ?",
+			inventory.RhAccountID, inventory.ID).Delete(&models.SystemInventory{}).Error)
+	})
+
+	var producedAt time.Time
+	var injected bool
+	callbackName := "test_recount_uses_count_snapshot_timestamp"
+	assert.NoError(t, db.Callback().Create().Before("gorm:create").Register(callbackName, func(tx *gorm.DB) {
+		if tx.Statement.Table != "account_advisory" || injected {
+			return
+		}
+		injected = true
+		if err := database.TestDB().Model(&models.SystemInventory{}).
+			Where("rh_account_id = ? AND id = ?", inventory.RhAccountID, inventory.ID).
+			Update("stale", true).Error; err != nil {
+			_ = tx.AddError(err)
+			return
+		}
+		var err error
+		producedAt, err = database.Now(database.TestDB())
+		if err != nil {
+			_ = tx.AddError(err)
+		}
+	}))
+	t.Cleanup(func() {
+		assert.NoError(t, db.Callback().Create().Remove(callbackName))
+	})
+
+	assert.NoError(t, recountAdvisory(db, inventory.RhAccountID, workspaceID, 1, time.Now()))
+	assert.True(t, injected, "the test callback should run during the first cache upsert")
+	assert.False(t, producedAt.IsZero())
+	assert.NoError(t, db.Callback().Create().Remove(callbackName))
+	assert.NoError(t, recountAdvisory(db, inventory.RhAccountID, workspaceID, 1, producedAt))
+
+	var rows int64
+	assert.NoError(t, db.Model(&models.AccountAdvisory{}).
+		Where("rh_account_id = ? AND workspace_id = ? AND advisory_id = ?",
+			inventory.RhAccountID, workspaceID, 1).Count(&rows).Error)
+	assert.Zero(t, rows, "the follow-up event should remove the aggregate after the host becomes stale")
 }
 
 func TestRecountSkipsWhenUpdatedIsYoungerThanProducedAt(t *testing.T) {

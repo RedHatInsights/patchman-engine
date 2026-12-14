@@ -614,6 +614,8 @@ objects:
         - {name: SENTRY_DSN, valueFrom: {secretKeyRef: {name: patchman-sentry, key: sentry-dsn}}}
         - {name: DB_DEBUG, value: '${DB_DEBUG_JOBS}'}
         - {name: DB_USER, value: vmaas_sync}
+        - {name: KAFKA_WRITER_MAX_ATTEMPTS, value: '${KAFKA_WRITER_MAX_ATTEMPTS}'}
+        - {name: ADVISORY_UPDATE_TOPIC, value: 'patchman.advisory.update'}
         - {name: PROMETHEUS_PUSHGATEWAY,value: '${PROMETHEUS_PUSHGATEWAY}'}
         - {name: POD_CONFIG, value: '${JOBS_CONFIG}'}
         - {name: IMAGE_TAG, value: '${IMAGE_TAG}'}
@@ -808,7 +810,7 @@ objects:
           - {name: GIN_MODE, value: '${GIN_MODE}'}
           - {name: SENTRY_DSN, valueFrom: {secretKeyRef: {name: patchman-sentry, key: sentry-dsn}}}
           - {name: DB_DEBUG, value: 'false'}
-          - {name: DB_USER, value: vmaas_sync}
+          - {name: DB_USER, value: '${SQL_JOB_DB_USER}'}
           - {name: SQL_JOB_FILE, value: '${SQL_JOB_FILE}'}
           - {name: POD_CONFIG, value: '${SQL_JOB_CONFIG}'}
 
@@ -1082,6 +1084,7 @@ parameters:
 
 # SQL job runs on each deploy; leave the file empty unless SQL should execute.
 - {name: SQL_JOB_FILE, value: ''} # Filename under tasks/sql_job/sql in the image
+- {name: SQL_JOB_DB_USER, value: vmaas_sync}
 - {name: SQL_JOB_TIMEOUT, value: '1800'}
 - {name: SQL_JOB_CONFIG, value: 'sql_lock_timeout_seconds=30;sql_statement_timeout_seconds=1500'}
 

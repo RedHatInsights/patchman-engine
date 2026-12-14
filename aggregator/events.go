@@ -26,7 +26,8 @@ var (
 
 const advisoryCountSQL = `
 SELECT count(sa.*) FILTER (WHERE sa.status_id = 0) AS systems_installable,
-       count(sa.*) AS systems_applicable
+       count(sa.*) AS systems_applicable,
+       statement_timestamp() AS updated
   FROM system_advisories sa
   JOIN system_inventory si
     ON sa.rh_account_id = si.rh_account_id AND sa.system_id = si.id
@@ -40,6 +41,7 @@ SELECT count(sa.*) FILTER (WHERE sa.status_id = 0) AS systems_installable,
 type advisoryRecountCount struct {
 	SystemsInstallable int
 	SystemsApplicable  int
+	Updated            time.Time
 }
 
 func advisoryUpdateHandler(ctx context.Context, msgs []mqueue.KafkaMessage) error {
@@ -188,7 +190,8 @@ func recountAdvisory(db *gorm.DB, rhAccountID int, workspaceID uuid.UUID, adviso
 			"workspace_id":        workspaceID,
 			"systems_applicable":  counts[0].SystemsApplicable,
 			"systems_installable": counts[0].SystemsInstallable,
-			"updated":             gorm.Expr("statement_timestamp()"),
+			// Use the count query's start time so an older snapshot cannot appear newer than its event.
+			"updated": counts[0].Updated,
 		}
 		return database.OnConflictUpdateMulti(tx,
 			[]string{"rh_account_id", "workspace_id", "advisory_id"},

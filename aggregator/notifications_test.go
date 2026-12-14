@@ -138,6 +138,29 @@ func TestPublishNewAdvisoryNotificationSkipsAlreadyNotified(t *testing.T) {
 	assert.Empty(t, mockWriter.Messages)
 }
 
+func TestGetUnnotifiedAdvisoriesAcceptsMaximumAdvisoryIDBatch(t *testing.T) {
+	utils.SkipWithoutDB(t)
+	core.SetupTestEnvironment()
+
+	const rhAccountID = 1
+	clearAdvisories := func() {
+		require.NoError(t, database.TestDB().Exec("DELETE FROM account_advisory WHERE rh_account_id = ?", rhAccountID).Error)
+	}
+	clearAdvisories()
+	defer clearAdvisories()
+	require.NoError(t, database.TestDB().Exec("SELECT refresh_account_advisory_caches_multi(NULL, ?)", rhAccountID).Error)
+
+	advisoryIDs := make([]int64, 65535)
+	for i := range advisoryIDs {
+		advisoryIDs[i] = 1
+	}
+
+	advisories, err := getUnnotifiedAdvisories(database.TestDB(), rhAccountID, advisoryIDs)
+	require.NoError(t, err)
+	require.Len(t, advisories, 1)
+	assert.Equal(t, int64(1), advisories[0].AdvisoryID)
+}
+
 func TestPublishNewAdvisoryNotificationSuccess(t *testing.T) {
 	utils.SkipWithoutDB(t)
 	core.SetupTestEnvironment()
