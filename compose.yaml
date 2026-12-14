@@ -231,15 +231,36 @@ services:
 
   grafana:
     container_name: grafana
-    build:
-      context: ./
-      dockerfile: ./dev/grafana/Dockerfile
-    image: patchman-grafana:latest
+    image: docker.io/grafana/grafana:13.4.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        mkdir -p /tmp/patchman-dashboards
+        # Extract the JSON block written by scripts/grafana-json-to-yaml.sh.
+        awk '
+          /^  grafana[.]json: [|]$$/ { dashboard = 1; next }
+          dashboard && /^[^ ]/ { exit }
+          dashboard && /^    / {
+            sub(/^    /, "")
+            gsub(/[$$]datasource/, "Prometheus")
+            print
+          }
+        ' /etc/grafana/patchman-dashboard.yaml > /tmp/patchman-dashboards/patchman-engine.json
+        test -s /tmp/patchman-dashboards/patchman-engine.json
+        exec /run.sh
     ports:
       - 3000:3000
     restart: unless-stopped
     volumes:
       - grafana-data:/var/lib/grafana
+      - ./dashboards/grafana/datasources:/etc/grafana/provisioning/datasources:ro,z
+      - ./dashboards/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro,z
+      - ./dashboards/app-sre/grafana-dashboard-insights-patchman-engine-general.configmap.yaml:/etc/grafana/patchman-dashboard.yaml:ro,z
     profiles:
       - monitoring
 
