@@ -34,7 +34,7 @@ Prefer these sources over guessing when behavior or schema matters.
 | Migrations | `database_admin/migrations/` (verify naming against existing migrations) |
 | Migration flow, session flags, ops runbook | `database_admin/update.go`, [docs/md/database.md#migrations](docs/md/database.md#migrations), [docs/md/major-migration-runbook.md](docs/md/major-migration-runbook.md) |
 | Database schema and SQL | `database_admin/schema/` |
-| Containers and local orchestration | `docker-compose.yml`, `docker-compose.test.yml`, `Dockerfile*` |
+| Containers and local orchestration | `compose.yaml`, `compose.dev.yaml`, `compose.prod.yaml`, `docker-compose.test.yml`, `Dockerfile*` |
 | Scheduled jobs | `tasks/` |
 | Admin REST API | `turnpike/` |
 | Platform services mock for development and testing | `platform/` |

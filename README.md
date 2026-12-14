@@ -29,10 +29,15 @@ make dev-down
 ~~~
 To select a provider explicitly, set `COMPOSE_CMD`, for example `make dev-up COMPOSE_CMD='docker compose'`.
 
+For direct Compose use, run `docker compose -f compose.yaml -f compose.dev.yaml up --build -d` or the same command with `podman-compose`.
+Run `make compose-check` to validate all modes. To validate the runtime-image configuration directly, run
+`docker compose -f compose.yaml -f compose.prod.yaml config --quiet`.
+
 #### Run with monitoring
-Set the `monitoring` profile to run local `prometheus` and `grafana` with this command.
+Set the `monitoring` profile when starting and stopping the stack with local Prometheus and Grafana.
 ~~~bash
 COMPOSE_PROFILES=monitoring make dev-up
+COMPOSE_PROFILES=monitoring make dev-down
 ~~~
 Grafana is available at <http://localhost:3000> and Prometheus at <http://localhost:9090>.
 
@@ -135,7 +140,7 @@ This project uses [VMaaS](https://github.com/RedHatInsights/vmaas) for retrievin
 
 ## Monitoring
 Each application component (except for the database) exposes metrics for [Prometheus](https://prometheus.io/)
-on `/metrics` endpoint (see [docker-compose.yml](docker-compose.yml) for ports). Runtime logs can be sent to Amazon
+on `/metrics` endpoint (see [compose.yaml](compose.yaml) for ports). Runtime logs can be sent to Amazon
 CloudWatch if configuration environment variables are set (see [awscloudwatch.go](base/utils/awscloudwatch.go)).
 
 ## Run SonarQube code analysis

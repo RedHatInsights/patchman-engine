@@ -1,19 +1,15 @@
 services:
   db:
-    container_name: db
     build:
       context: .
       dockerfile: dev/database/Dockerfile
     image: patchman-engine-db
-    volumes:
-      - db-data:/var/lib/pgsql/data
     ports:
       - 5433:5432
     env_file:
       - ./conf/database.env
 
   kafka:
-    container_name: kafka
     build:
       context: .
       dockerfile: ./dev/kafka/Dockerfile
@@ -33,17 +29,10 @@ services:
     restart: always
 
   platform:
-    container_name: platform
     build:
       context: .
       dockerfile: Dockerfile
-      args:
-        - INSTALL_TOOLS=yes
-      target: buildimg
     image: patchman-engine-app
-    env_file:
-      - ./conf/platform.env
-      - ./conf/gorun.env
     command: ./dev/scripts/docker-compose-entrypoint.sh platform
     restart: unless-stopped
     depends_on:
@@ -52,8 +41,6 @@ services:
     ports:
       - 9001:9001
       - 9005:9005
-    volumes:
-      - ./:/go/src/app
     security_opt:
       - label=disable
 
@@ -63,13 +50,10 @@ services:
     env_file:
       - ./conf/common.env
       - ./conf/database_admin.env
-      - ./conf/gorun.env
     command: ./database_admin/entrypoint.sh
     depends_on:
       - db
       - platform
-    volumes:
-      - ./:/go/src/app
     security_opt:
       - label=disable
 
@@ -78,13 +62,10 @@ services:
     image: patchman-engine-app
     env_file:
       - ./conf/test.env
-      - ./conf/gorun.env
     command: go run ./scripts/feed_db.go
     depends_on:
       - db
       - platform
-    volumes:
-      - ./:/go/src/app
     security_opt:
       - label=disable
 
@@ -94,7 +75,6 @@ services:
     env_file:
       - ./conf/common.env
       - ./conf/manager.env
-      - ./conf/gorun.env
     command: ./dev/scripts/docker-compose-entrypoint.sh manager
     ports:
       - 8080:8080
@@ -103,8 +83,6 @@ services:
     depends_on:
       - db
       - platform
-    volumes:
-      - ./:/go/src/app
     security_opt:
       - label=disable
 
@@ -114,7 +92,6 @@ services:
     env_file:
       - ./conf/common.env
       - ./conf/listener.env
-      - ./conf/gorun.env
     command: ./dev/scripts/docker-compose-entrypoint.sh listener
     ports:
       - 8081:8080
@@ -123,8 +100,6 @@ services:
     depends_on:
       - db
       - platform
-    volumes:
-      - ./:/go/src/app
     security_opt:
       - label=disable
 
@@ -135,7 +110,6 @@ services:
       - ./conf/common.env
       - ./conf/evaluator_common.env
       - ./conf/evaluator_upload.env
-      - ./conf/gorun.env
     command: ./dev/scripts/docker-compose-entrypoint.sh evaluator
     ports:
       - 8082:8080
@@ -143,8 +117,6 @@ services:
     depends_on:
       - db
       - platform
-    volumes:
-      - ./:/go/src/app
     security_opt:
       - label=disable
 
@@ -155,7 +127,6 @@ services:
       - ./conf/common.env
       - ./conf/evaluator_common.env
       - ./conf/evaluator_recalc.env
-      - ./conf/gorun.env
     command: ./dev/scripts/docker-compose-entrypoint.sh evaluator
     ports:
       - 8084:8080
@@ -163,8 +134,6 @@ services:
     depends_on:
       - db
       - platform
-    volumes:
-      - ./:/go/src/app
     security_opt:
       - label=disable
 
@@ -175,7 +144,6 @@ services:
       - ./conf/common.env
       - ./conf/evaluator_common.env
       - ./conf/evaluator_user_evaluation.env
-      - ./conf/gorun.env
     command: ./dev/scripts/docker-compose-entrypoint.sh evaluator
     ports:
       - 8086:8080
@@ -183,8 +151,6 @@ services:
     depends_on:
       - db
       - platform
-    volumes:
-      - ./:/go/src/app
     security_opt:
       - label=disable
 
@@ -195,7 +161,6 @@ services:
       - ./conf/common.env
       - ./conf/aggregator_common.env
       - ./conf/aggregator.env
-      - ./conf/gorun.env
     command: ./dev/scripts/docker-compose-entrypoint.sh aggregator
     ports:
       - 8087:8080
@@ -203,8 +168,6 @@ services:
     depends_on:
       - db
       - platform
-    volumes:
-      - ./:/go/src/app
     security_opt:
       - label=disable
 
@@ -214,7 +177,6 @@ services:
     env_file:
       - ./conf/common.env
       - ./conf/vmaas_sync.env
-      - ./conf/gorun.env
     command: ./dev/scripts/docker-compose-entrypoint.sh job vmaas_sync
     ports:
       - 8083:8080
@@ -223,8 +185,6 @@ services:
       - db
       - kafka
       - platform
-    volumes:
-      - ./:/go/src/app
     security_opt:
       - label=disable
 
@@ -234,7 +194,6 @@ services:
     env_file:
       - ./conf/common.env
       - ./conf/admin_api.env
-      - ./conf/gorun.env
     command: ./dev/scripts/docker-compose-entrypoint.sh admin
     ports:
       - 8085:8080
@@ -242,8 +201,6 @@ services:
       - db
       - kafka
       - platform
-    volumes:
-      - ./:/go/src/app
     security_opt:
       - label=disable
 
@@ -276,6 +233,5 @@ services:
       - monitoring
 
 volumes:
-  db-data:
   grafana-data:
   prometheus-data:
