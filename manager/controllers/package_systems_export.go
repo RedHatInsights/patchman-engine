@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// nolint: lll
 // @Summary Show me all my systems which have a package installed
 // @Description  Show me all my systems which have a package installed. Export endpoints are not paginated.
 // @ID exportPackageSystems
@@ -17,6 +18,11 @@ import (
 // @Accept   json
 // @Produce  json
 // @Param    package_name    path    string    true  "Package name"
+// @Param    sort            query   string    false "Sort field" Enums(id,display_name,installed_evra,updatable,update_status,os,groups,satellite_managed,template_name)
+// @Param    search          query   string    false "Find matching text"
+// @Param    filter[installed_evra]  query   string  false "Filter"
+// @Param    filter[update_status]   query   string  false "Filter"
+// @Param    filter[os]              query   string  false "Filter OS version"
 // @Param    filter[group_name] 									query []string 	false "Filter systems by inventory groups"
 // @Param    filter[system_profile][sap_system]						query bool  	false "Filter only SAP systems"
 // @Param    filter[system_profile][sap_sids]						query []string  false "Filter systems by their SAP SIDs"

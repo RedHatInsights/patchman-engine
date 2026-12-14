@@ -14,6 +14,7 @@ import (
 // @Accept   json
 // @Produce  json,text/csv
 // @Param    template_id                                         path  string   true  "Template ID"
+// @Param    sort                                                query string   false "Sort field" Enums(id,display_name,os,installable_rhsa_count,installable_rhba_count,installable_rhea_count,installable_other_count,applicable_rhsa_count,applicable_rhba_count,applicable_rhea_count,applicable_other_count,last_upload,groups)
 // @Param    search                                              query string   false "Find matching text"
 // @Param    filter[display_name]                                query string   false "Filter"
 // @Param    filter[os]                                          query string   false "Filter"

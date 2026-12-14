@@ -7,12 +7,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// nolint: lll
 // @Summary Export systems for my account
 // @Description  Export systems for my account. Export endpoints are not paginated.
 // @ID exportSystems
 // @Security RhIdentity
 // @Accept   json
 // @Produce  json,text/csv
+// @Param    sort           query   string  false   "Sort field" Enums(id,display_name,last_upload,rhsa_count,rhba_count,rhea_count,other_count,stale,packages_installed,baseline_name,groups,satellite_managed,built_pkgcache,template_name,osname,osmajor,osminor)
 // @Param    search         query   string  false   "Find matching text"
 // @Param    filter[id]              query   string  false "Filter"
 // @Param    filter[display_name]    query   string  false "Filter"
@@ -34,6 +36,7 @@ import (
 // @Param    filter[packages_installed]   query   int   false   "Filter"
 // @Param    filter[packages_installable] query   int   false   "Filter"
 // @Param    filter[packages_applicable]  query   int   false   "Filter"
+// @Param    filter[packages_updatable]     query   int    false   "Filter"
 // @Param    filter[group_name] 									query []string 	false "Filter systems by inventory groups"
 // @Param    filter[system_profile][sap_system]						query bool  	false "Filter only SAP systems"
 // @Param    filter[system_profile][sap_sids]						query []string  false "Filter systems by their SAP SIDs"
@@ -46,6 +49,7 @@ import (
 // @Param    filter[system_profile][intersystems]					query string 	false "Filter systems by intersystems"
 // @Param    filter[system_profile][oracle_db]						query string 	false "Filter systems by oracle_db"
 // @Param    filter[system_profile][rhel_ai]						query string 	false "Filter systems by rhel_ai"
+// @Param    filter[system_profile][satellite]						query string 	false "Filter systems by satellite"
 // @Param    filter[baseline_name]   query   string false "Filter"
 // @Param    filter[template_name]   query   string false "Filter"
 // @Param    filter[template_uuid]   query   string false "Filter"

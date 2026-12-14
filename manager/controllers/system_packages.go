@@ -67,6 +67,7 @@ func systemPackageQuery(db *gorm.DB, account int, workspaceIDs []string, invento
 	return query
 }
 
+// nolint: lll
 // @Summary Show me details about a system packages by given inventory id
 // @Description Show me details about a system packages by given inventory id
 // @ID systemPackages
@@ -77,6 +78,7 @@ func systemPackageQuery(db *gorm.DB, account int, workspaceIDs []string, invento
 // @Param    limit          query   int     false   "Limit for paging" minimum(1) maximum(100)
 // @Param    offset         query   int     false   "Offset for paging"
 // @Param    search          query   string  false   "Find matching text"
+// @Param    sort            query   string  false   "Sort field" Enums(name,evra,summary,description,updatable,update_status)
 // @Param    filter[name]            query   string  false "Filter"
 // @Param    filter[description]     query   string  false "Filter"
 // @Param    filter[evra]            query   string  false "Filter"

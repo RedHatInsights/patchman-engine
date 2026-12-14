@@ -14,11 +14,13 @@ import (
 // @Security RhIdentity
 // @Accept   json
 // @Produce  json,text/csv
+// @Param    sort           query   string  false   "Sort field" Enums(id,advisory_type_name,synopsis,public_date,severity,installable_systems,applicable_systems,reboot_required)
 // @Param    search         query   string  false   "Find matching text"
 // @Param    filter[id]                 query   string  false "Filter"
 // @Param    filter[description]        query   string  false "Filter"
 // @Param    filter[public_date]        query   string  false "Filter"
 // @Param    filter[synopsis]           query   string  false "Filter"
+// @Param    filter[reboot_required]     query   bool    false "Filter"
 // @Param    filter[advisory_type_name] query   string  false "Filter" Enums(unknown,unspecified,other,enhancement,bugfix,security)
 // @Param    filter[severity]           query   int     false "Filter" minimum(1) maximum(4)
 // @Param    filter[severity_name]      query   string  false "Filter" Enums(Low,Medium,High,Critical)

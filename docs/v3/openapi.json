@@ -53,7 +53,8 @@
                                 "public_date",
                                 "severity",
                                 "installable_systems",
-                                "applicable_systems"
+                                "applicable_systems",
+                                "reboot_required"
                             ]
                         }
                     },
@@ -95,6 +96,14 @@
                         "description": "Filter",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[reboot_required]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "boolean"
                         }
                     },
                     {
@@ -429,14 +438,14 @@
                             "enum": [
                                 "id",
                                 "display_name",
-                                "last_evaluation",
                                 "last_upload",
                                 "stale",
                                 "status",
-                                "template",
+                                "template_name",
                                 "groups",
                                 "satellite_managed",
-                                "built_pkgcache"
+                                "built_pkgcache",
+                                "os"
                             ]
                         }
                     },
@@ -481,7 +490,15 @@
                         }
                     },
                     {
-                        "name": "filter[template]",
+                        "name": "filter[template_name]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[template_uuid]",
                         "in": "query",
                         "description": "Filter",
                         "schema": {
@@ -688,6 +705,24 @@
                 "operationId": "exportAdvisories",
                 "parameters": [
                     {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Sort field",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "id",
+                                "advisory_type_name",
+                                "synopsis",
+                                "public_date",
+                                "severity",
+                                "installable_systems",
+                                "applicable_systems",
+                                "reboot_required"
+                            ]
+                        }
+                    },
+                    {
                         "name": "search",
                         "in": "query",
                         "description": "Find matching text",
@@ -725,6 +760,14 @@
                         "description": "Filter",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[reboot_required]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "boolean"
                         }
                     },
                     {
@@ -849,6 +892,25 @@
                         "required": true,
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Sort field",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "id",
+                                "display_name",
+                                "last_upload",
+                                "stale",
+                                "template_name",
+                                "groups",
+                                "satellite_managed",
+                                "built_pkgcache",
+                                "os"
+                            ]
                         }
                     },
                     {
@@ -1118,7 +1180,8 @@
                                 "name",
                                 "systems_installed",
                                 "systems_installable",
-                                "systems_applicable"
+                                "systems_applicable",
+                                "summary"
                             ]
                         }
                     },
@@ -1242,6 +1305,57 @@
                         "in": "path",
                         "description": "Package name",
                         "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Sort field",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "id",
+                                "display_name",
+                                "installed_evra",
+                                "updatable",
+                                "update_status",
+                                "os",
+                                "groups",
+                                "satellite_managed",
+                                "template_name"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "description": "Find matching text",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[installed_evra]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[update_status]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[os]",
+                        "in": "query",
+                        "description": "Filter OS version",
                         "schema": {
                             "type": "string"
                         }
@@ -1435,6 +1549,33 @@
                 "operationId": "exportSystems",
                 "parameters": [
                     {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Sort field",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "id",
+                                "display_name",
+                                "last_upload",
+                                "rhsa_count",
+                                "rhba_count",
+                                "rhea_count",
+                                "other_count",
+                                "stale",
+                                "packages_installed",
+                                "baseline_name",
+                                "groups",
+                                "satellite_managed",
+                                "built_pkgcache",
+                                "template_name",
+                                "osname",
+                                "osmajor",
+                                "osminor"
+                            ]
+                        }
+                    },
+                    {
                         "name": "search",
                         "in": "query",
                         "description": "Find matching text",
@@ -1603,6 +1744,14 @@
                         }
                     },
                     {
+                        "name": "filter[packages_updatable]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
                         "name": "filter[group_name]",
                         "in": "query",
                         "description": "Filter systems by inventory groups",
@@ -1704,6 +1853,14 @@
                         "name": "filter[system_profile][rhel_ai]",
                         "in": "query",
                         "description": "Filter systems by rhel_ai",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[system_profile][satellite]",
+                        "in": "query",
+                        "description": "Filter systems by satellite",
                         "schema": {
                             "type": "string"
                         }
@@ -1862,6 +2019,23 @@
                         }
                     },
                     {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Sort field",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "id",
+                                "advisory_type_name",
+                                "synopsis",
+                                "public_date",
+                                "severity",
+                                "status",
+                                "reboot_required"
+                            ]
+                        }
+                    },
+                    {
                         "name": "search",
                         "in": "query",
                         "description": "Find matching text",
@@ -1895,6 +2069,22 @@
                     },
                     {
                         "name": "filter[synopsis]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[reboot_required]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "filter[status]",
                         "in": "query",
                         "description": "Filter",
                         "schema": {
@@ -2056,6 +2246,22 @@
                         }
                     },
                     {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Sort field",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "name",
+                                "evra",
+                                "summary",
+                                "description",
+                                "updatable",
+                                "update_status"
+                            ]
+                        }
+                    },
+                    {
                         "name": "filter[name]",
                         "in": "query",
                         "description": "Filter",
@@ -2093,6 +2299,14 @@
                         "description": "Filter",
                         "schema": {
                             "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "filter[update_status]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 ],
@@ -2171,6 +2385,29 @@
                         "required": true,
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Sort field",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "id",
+                                "display_name",
+                                "os",
+                                "installable_rhsa_count",
+                                "installable_rhba_count",
+                                "installable_rhea_count",
+                                "installable_other_count",
+                                "applicable_rhsa_count",
+                                "applicable_rhba_count",
+                                "applicable_rhea_count",
+                                "applicable_other_count",
+                                "last_upload",
+                                "groups"
+                            ]
                         }
                     },
                     {
@@ -2439,11 +2676,13 @@
                             "type": "string",
                             "enum": [
                                 "id",
-                                "name",
-                                "advisory_type",
+                                "advisory_type_name",
                                 "synopsis",
                                 "public_date",
-                                "applicable_systems"
+                                "severity",
+                                "installable_systems",
+                                "applicable_systems",
+                                "reboot_required"
                             ]
                         }
                     },
@@ -2485,6 +2724,14 @@
                         "description": "Filter",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[reboot_required]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "boolean"
                         }
                     },
                     {
@@ -2740,15 +2987,14 @@
                             "enum": [
                                 "id",
                                 "display_name",
-                                "last_evaluation",
                                 "last_upload",
-                                "rhsa_count",
-                                "rhba_count",
-                                "rhea_count",
-                                "other_count",
-                                "satellite_managed",
                                 "stale",
-                                "built_pkgcache"
+                                "status",
+                                "template_name",
+                                "groups",
+                                "satellite_managed",
+                                "built_pkgcache",
+                                "os"
                             ]
                         }
                     },
@@ -2777,14 +3023,6 @@
                         }
                     },
                     {
-                        "name": "filter[last_evaluation]",
-                        "in": "query",
-                        "description": "Filter",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
                         "name": "filter[last_upload]",
                         "in": "query",
                         "description": "Filter",
@@ -2793,35 +3031,27 @@
                         }
                     },
                     {
-                        "name": "filter[rhsa_count]",
+                        "name": "filter[status]",
                         "in": "query",
                         "description": "Filter",
                         "schema": {
-                            "type": "integer"
+                            "type": "string"
                         }
                     },
                     {
-                        "name": "filter[rhba_count]",
+                        "name": "filter[template_name]",
                         "in": "query",
                         "description": "Filter",
                         "schema": {
-                            "type": "integer"
+                            "type": "string"
                         }
                     },
                     {
-                        "name": "filter[rhea_count]",
+                        "name": "filter[template_uuid]",
                         "in": "query",
                         "description": "Filter",
                         "schema": {
-                            "type": "integer"
-                        }
-                    },
-                    {
-                        "name": "filter[other_count]",
-                        "in": "query",
-                        "description": "Filter",
-                        "schema": {
-                            "type": "integer"
+                            "type": "string"
                         }
                     },
                     {
@@ -2866,30 +3096,6 @@
                     },
                     {
                         "name": "filter[created]",
-                        "in": "query",
-                        "description": "Filter",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
-                        "name": "filter[osname]",
-                        "in": "query",
-                        "description": "Filter",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
-                        "name": "filter[osminor]",
-                        "in": "query",
-                        "description": "Filter",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
-                        "name": "filter[osmajor]",
                         "in": "query",
                         "description": "Filter",
                         "schema": {
@@ -3115,6 +3321,57 @@
                         }
                     },
                     {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Sort field",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "id",
+                                "display_name",
+                                "installed_evra",
+                                "updatable",
+                                "update_status",
+                                "os",
+                                "groups",
+                                "satellite_managed",
+                                "template_name"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "description": "Find matching text",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[installed_evra]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[update_status]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[os]",
+                        "in": "query",
+                        "description": "Filter OS version",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
                         "name": "tags",
                         "in": "query",
                         "description": "Tag filter",
@@ -3332,8 +3589,13 @@
                                 "stale",
                                 "packages_installed",
                                 "baseline_name",
+                                "groups",
                                 "satellite_managed",
-                                "built_pkgcache"
+                                "built_pkgcache",
+                                "template_name",
+                                "osname",
+                                "osmajor",
+                                "osminor"
                             ]
                         }
                     },
@@ -3499,6 +3761,14 @@
                     },
                     {
                         "name": "filter[packages_applicable]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "filter[packages_updatable]",
                         "in": "query",
                         "description": "Filter",
                         "schema": {
@@ -3735,6 +4005,14 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "name": "filter[system_profile][satellite]",
+                        "in": "query",
+                        "description": "Filter systems by satellite",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
                 "responses": {
@@ -3817,10 +4095,12 @@
                             "type": "string",
                             "enum": [
                                 "id",
-                                "name",
-                                "type",
+                                "advisory_type_name",
                                 "synopsis",
-                                "public_date"
+                                "public_date",
+                                "severity",
+                                "status",
+                                "reboot_required"
                             ]
                         }
                     },
@@ -3858,6 +4138,22 @@
                     },
                     {
                         "name": "filter[synopsis]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[reboot_required]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "filter[status]",
                         "in": "query",
                         "description": "Filter",
                         "schema": {
@@ -4117,7 +4413,8 @@
                                 "name",
                                 "systems_installed",
                                 "systems_installable",
-                                "systems_applicable"
+                                "systems_applicable",
+                                "summary"
                             ]
                         }
                     },
@@ -4437,6 +4734,57 @@
                         }
                     },
                     {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Sort field",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "id",
+                                "display_name",
+                                "installed_evra",
+                                "updatable",
+                                "update_status",
+                                "os",
+                                "groups",
+                                "satellite_managed",
+                                "template_name"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "description": "Find matching text",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[installed_evra]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[update_status]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[os]",
+                        "in": "query",
+                        "description": "Filter OS version",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
                         "name": "tags",
                         "in": "query",
                         "description": "Tag filter",
@@ -4653,6 +5001,25 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Sort field",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "evra"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "description": "Find matching text",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
                 "responses": {
@@ -4747,7 +5114,11 @@
                                 "baseline_name",
                                 "groups",
                                 "satellite_managed",
-                                "built_pkgcache"
+                                "built_pkgcache",
+                                "template_name",
+                                "osname",
+                                "osmajor",
+                                "osminor"
                             ]
                         }
                     },
@@ -4920,6 +5291,14 @@
                         }
                     },
                     {
+                        "name": "filter[packages_updatable]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
                         "name": "filter[stale_timestamp]",
                         "in": "query",
                         "description": "Filter",
@@ -5149,6 +5528,14 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "name": "filter[system_profile][satellite]",
+                        "in": "query",
+                        "description": "Filter systems by satellite",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
                 "responses": {
@@ -5231,7 +5618,11 @@
                                 "baseline_name",
                                 "groups",
                                 "satellite_managed",
-                                "built_pkgcache"
+                                "built_pkgcache",
+                                "template_name",
+                                "osname",
+                                "osmajor",
+                                "osminor"
                             ]
                         }
                     },
@@ -5396,6 +5787,14 @@
                         }
                     },
                     {
+                        "name": "filter[packages_updatable]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
                         "name": "filter[stale_timestamp]",
                         "in": "query",
                         "description": "Filter",
@@ -5622,6 +6021,14 @@
                         "name": "filter[system_profile][rhel_ai]",
                         "in": "query",
                         "description": "Filter systems by rhel_ai",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[system_profile][satellite]",
+                        "in": "query",
+                        "description": "Filter systems by satellite",
                         "schema": {
                             "type": "string"
                         }
@@ -5784,10 +6191,12 @@
                             "type": "string",
                             "enum": [
                                 "id",
-                                "name",
-                                "type",
+                                "advisory_type_name",
                                 "synopsis",
-                                "public_date"
+                                "public_date",
+                                "severity",
+                                "status",
+                                "reboot_required"
                             ]
                         }
                     },
@@ -5825,6 +6234,22 @@
                     },
                     {
                         "name": "filter[synopsis]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filter[reboot_required]",
+                        "in": "query",
+                        "description": "Filter",
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "filter[status]",
                         "in": "query",
                         "description": "Filter",
                         "schema": {
@@ -5960,6 +6385,22 @@
                         "description": "Find matching text",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Sort field",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "name",
+                                "evra",
+                                "summary",
+                                "description",
+                                "updatable",
+                                "update_status"
+                            ]
                         }
                     },
                     {

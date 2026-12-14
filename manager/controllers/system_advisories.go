@@ -117,12 +117,14 @@ func systemAdvisoriesCommon(c *gin.Context) (*gorm.DB, *ListMeta, []string, erro
 // @Param    inventory_id   path    string  true    "Inventory ID"
 // @Param    limit          query   int     false   "Limit for paging" minimum(1) maximum(100)
 // @Param    offset         query   int     false   "Offset for paging"
-// @Param    sort           query   string  false   "Sort field"    Enums(id,name,type,synopsis,public_date)
+// @Param    sort           query   string  false   "Sort field"    Enums(id,advisory_type_name,synopsis,public_date,severity,status,reboot_required)
 // @Param    search         query   string  false   "Find matching text"
 // @Param    filter[id]                  query   string  false "Filter"
 // @Param    filter[description]         query   string  false "Filter"
 // @Param    filter[public_date]         query   string  false "Filter"
 // @Param    filter[synopsis]            query   string  false "Filter"
+// @Param    filter[reboot_required]     query   bool    false "Filter"
+// @Param    filter[status]              query   string  false "Filter"
 // @Param    filter[advisory_type_name]  query   string  false "Filter" Enums(unknown,unspecified,other,enhancement,bugfix,security)
 // @Param    filter[severity]            query   int  	 false "Filter" minimum(1) maximum(4)
 // @Param    filter[severity_name]       query   string  false "Filter" Enums(Low,Medium,High,Critical)
@@ -167,12 +169,14 @@ func SystemAdvisoriesHandler(c *gin.Context) {
 // @Param    inventory_id   path    string  true    "Inventory ID"
 // @Param    limit          query   int     false   "Limit for paging" minimum(1) maximum(100)
 // @Param    offset         query   int     false   "Offset for paging"
-// @Param    sort           query   string  false   "Sort field"    Enums(id,name,type,synopsis,public_date)
+// @Param    sort           query   string  false   "Sort field"    Enums(id,advisory_type_name,synopsis,public_date,severity,status,reboot_required)
 // @Param    search         query   string  false   "Find matching text"
 // @Param    filter[id]                  query   string  false "Filter"
 // @Param    filter[description]         query   string  false "Filter"
 // @Param    filter[public_date]         query   string  false "Filter"
 // @Param    filter[synopsis]            query   string  false "Filter"
+// @Param    filter[reboot_required]     query   bool    false "Filter"
+// @Param    filter[status]              query   string  false "Filter"
 // @Param    filter[advisory_type_name]  query   string  false "Filter" Enums(unknown,unspecified,other,enhancement,bugfix,security)
 // @Param    filter[severity]            query   int  	 false "Filter" minimum(1) maximum(4)
 // @Success 200 {object} IDsStatusResponse

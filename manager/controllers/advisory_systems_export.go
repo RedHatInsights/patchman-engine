@@ -25,6 +25,7 @@ var AdvisorySystemExportOpts = ListOpts{
 	SearchFields: []string{systemInventoryDisplayName},
 }
 
+// nolint: lll
 // @Summary Export systems for my account
 // @Description  Export systems for my account. Export endpoints are not paginated.
 // @ID exportAdvisorySystems
@@ -32,6 +33,7 @@ var AdvisorySystemExportOpts = ListOpts{
 // @Accept   json
 // @Produce  json,text/csv
 // @Param    advisory_id    path    string  true    "Advisory ID"
+// @Param    sort           query   string  false   "Sort field" Enums(id,display_name,last_upload,stale,template_name,groups,satellite_managed,built_pkgcache,os)
 // @Param    search         query   string  false   "Find matching text"
 // @Param    filter[id]              query   string  false "Filter"
 // @Param    filter[display_name]    query   string  false "Filter"
