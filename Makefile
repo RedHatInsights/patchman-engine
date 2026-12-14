@@ -9,7 +9,7 @@ COMPOSE_CMD ?= docker compose
 endif
 
 dev_compose = $(COMPOSE_CMD) -f compose.yaml -f compose.dev.yaml
-test_compose = $(COMPOSE_CMD) -p patchman-engine-test -f docker-compose.test.yml
+test_compose = COMPOSE_PROFILES= $(COMPOSE_CMD) -p patchman-engine-test -f compose.yaml -f compose.test.yaml
 prod_compose = $(COMPOSE_CMD) -f compose.yaml -f compose.prod.yaml
 start_test_services = $(test_compose) up --build -d db kafka platform
 

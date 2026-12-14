@@ -60,14 +60,14 @@ cd dev/scripts
 ~~~
 
 ### Testing and debugging
-A large part of the application functionality is covered with tests; this requires running a test database and mocked services. The test configuration also includes static code analysis, database migration tests, and a Dockerfile check. It is used to check pull requests too.
+The test suite uses a test database and mocked services. It includes static code analysis and database migration tests. The GitHub Actions workflow also validates the Compose configurations.
 
 Run the whole test suite with:
 ~~~bash
 make test
 ~~~
 
-The test services use the fixed Compose project name `patchman-engine-test` and share host ports with the dev stack, so stop the dev stack before starting tests. The test database, Kafka, and platform services remain running after the suite finishes for inspection. Remove them with:
+The test targets load `compose.yaml` and `compose.test.yaml` under the project name `patchman-engine-test`. Stop the dev stack first to free the shared host ports. The test database, Kafka, and platform services remain running after the suite finishes for inspection. Use this command to remove them.
 ~~~bash
 make test-down
 ~~~
