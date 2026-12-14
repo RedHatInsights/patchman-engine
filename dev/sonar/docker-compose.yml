@@ -1,18 +1,15 @@
-version: '3'
-
 services:
   sonar:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: docker.io/sonarsource/sonar-scanner-cli:4.6
     environment:
-      - PROJECT_NAME="Patchman engine"
-      - PROJECT_KEY=insights:patchman-engine
-      - SONAR_HOST_URL
-      - SONAR_CERT_URL
-      - SONAR_LOGIN
-    command: /run.sh
+      PROJECT_NAME: Patchman engine
+      PROJECT_KEY: insights:patchman-engine
+      SONAR_HOST_URL:
+      SONAR_CERT_URL:
+      SONAR_LOGIN:
+    entrypoint: ["/bin/bash", "/opt/patchman/sonar-run.sh"]
     volumes:
       - ../../:/usr/src
+      - ./run.sh:/opt/patchman/sonar-run.sh:ro
     security_opt:
       - label=disable

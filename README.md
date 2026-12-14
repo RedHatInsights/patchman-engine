@@ -148,7 +148,7 @@ CloudWatch if configuration environment variables are set (see [awscloudwatch.go
 export SONAR_HOST_URL=https://sonar-server
 export SONAR_LOGIN=paste-your-generated-token
 export SONAR_CERT_URL=https://secret-url-to/ca.crt # optional
-podman-compose -f dev/sonar/docker-compose.yml up --build
+podman-compose -f dev/sonar/docker-compose.yml run --rm sonar
 ~~~
 
 ## Update Grafana config map
