@@ -103,6 +103,16 @@ func TestSystemsTagsMultiple(t *testing.T) {
 	assert.Equal(t, uuid.MustParse("00000000-0000-0000-0000-000000000003"), output.Data[0].ID)
 }
 
+func TestSystemsTagsGrouped(t *testing.T) {
+	output := testSystems(t, "?tags=ns1/k3=val3&tags=ns1/k3=val4&tags=ns1/k1=val1", 1)
+	assert.Len(t, output.Data, 2)
+
+	output = testSystems(t, "?tags=ns1/k3=val3&tags=ns1/k3=val4&tags=ns1/k2=val2", 1)
+	if assert.Len(t, output.Data, 1) {
+		assert.Equal(t, uuid.MustParse("00000000-0000-0000-0000-000000000002"), output.Data[0].ID)
+	}
+}
+
 func TestSystemsTagsUnknown(t *testing.T) {
 	output := testSystems(t, "?tags=ns1/k3=val4&tags=ns1/k1=unk", 1)
 	assert.Equal(t, 0, len(output.Data))
