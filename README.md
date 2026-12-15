@@ -33,6 +33,18 @@ For direct Compose use, run `docker compose -f compose.yaml -f compose.dev.yaml 
 Run `make compose-check` to validate all modes. To validate the runtime-image configuration directly, run
 `docker compose -f compose.yaml -f compose.prod.yaml config --quiet`.
 
+#### Run stacks from multiple worktrees
+Compose uses each worktree's directory name for its dev project. If those names resolve to the same project name, export a distinct `COMPOSE_PROJECT_NAME` in each shell.
+For each additional stack, choose a different `COMPOSE_PORT_PREFIX` from `1` through `5` to avoid host port conflicts.
+For example, in a second worktree:
+~~~bash
+export COMPOSE_PORT_PREFIX=1
+make dev-up
+~~~
+With this prefix, the manager is at <http://localhost:18080>, PostgreSQL is on `15433`, and Kafka is on `19092`. Keep the same environment for later Make commands in that worktree. The `dev/scripts` host-side HTTP helpers and `conf/local.env` use the default ports. For a prefixed stack, use the prefixed URLs directly and adjust the ports in any host-run component's environment.
+
+If you have a stack running from before the container naming change, run `make dev-down` or `make test-down` with the previous configuration before starting the updated stack.
+
 #### Run with monitoring
 Set the `monitoring` profile when starting and stopping the stack with local Prometheus and Grafana.
 ~~~bash
@@ -67,7 +79,7 @@ Run the whole test suite with:
 make test
 ~~~
 
-The test targets load `compose.yaml` and `compose.test.yaml` under the project name `patchman-engine-test`. Stop the dev stack first to free the shared host ports. The test database, Kafka, and platform services remain running after the suite finishes for inspection. Use this command to remove them.
+The test targets load `compose.yaml` and `compose.test.yaml` and append `-test` to the worktree's project name. To run tests alongside another stack, use a distinct `COMPOSE_PORT_PREFIX` for the tests. The test database, Kafka, and platform services remain running after the suite finishes for inspection. Use this command to remove them.
 ~~~bash
 make test-down
 ~~~

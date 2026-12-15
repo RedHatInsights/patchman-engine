@@ -6,13 +6,9 @@ x-prod-app: &prod-app
 
 services:
   db:
-    container_name: db
     volumes:
       - db-data:/var/lib/pgsql/data
-  kafka:
-    container_name: kafka
   platform:
-    container_name: platform
     build:
       args:
         INSTALL_TOOLS: "no"

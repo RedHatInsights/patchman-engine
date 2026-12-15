@@ -28,7 +28,7 @@ services:
   vmaas_sync: *test-app
   admin: *test-app
   test:
-    image: patchman-engine-app
+    image: "patchman-engine-app:${COMPOSE_PROJECT_NAME}"
     env_file:
       - ./conf/common.env
       - ./conf/database.env
