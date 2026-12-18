@@ -10,8 +10,6 @@ services:
       - db-data:/var/lib/pgsql/data
   platform:
     build:
-      args:
-        INSTALL_TOOLS: "no"
       target: runtimeimg
     env_file:
       - ./conf/platform.env
