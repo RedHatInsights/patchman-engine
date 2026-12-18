@@ -32,15 +32,16 @@ RUN cat /tmp/2022-IT-Root-CA.pem >> /etc/pki/tls/certs/ca-bundle.crt
 ENV GOPATH=/go \
     GO111MODULE=on \
     GOPROXY=https://proxy.golang.org \
+    HOME=/go \
     PATH=$PATH:/go/bin
 
 # now add patchman sources and build app
-RUN adduser -d /go --no-create-home insights
-RUN mkdir -p /go/src/app && chown -R insights:insights /go
-USER insights
+# follow Red Hat / OpenShift ecosystem convention and use uid 1001 and gid 0
+RUN install -d -m 0775 -o 1001 -g 0 /go /go/src /go/src/app
+USER 1001:0
 WORKDIR /go/src/app
 
-ADD --chown=insights:insights go.mod go.sum     /go/src/app/
+COPY --chown=1001:0 go.mod go.sum     /go/src/app/
 
 RUN go mod download
 
@@ -51,22 +52,22 @@ RUN if [ "$INSTALL_TOOLS" == "yes" ] ; then \
         | sh -s -- -b $(go env GOPATH)/bin v2.15.0 ; \
     fi
 
-ADD --chown=insights:insights dev/kafka/secrets/ca.crt /opt/kafka/
-ADD --chown=insights:insights dev/database/secrets/pgca.crt /opt/postgresql/
-ADD --chown=insights:insights dev/scripts              /go/src/app/dev/scripts
-ADD --chown=insights:insights main.go                  /go/src/app/
-ADD --chown=insights:insights turnpike                 /go/src/app/turnpike
-ADD --chown=insights:insights platform                 /go/src/app/platform
-ADD --chown=insights:insights scripts                  /go/src/app/scripts
-ADD --chown=insights:insights database_admin           /go/src/app/database_admin
-ADD --chown=insights:insights docs                     /go/src/app/docs
-ADD --chown=insights:insights evaluator                /go/src/app/evaluator
-ADD --chown=insights:insights aggregator               /go/src/app/aggregator
-ADD --chown=insights:insights listener                 /go/src/app/listener
-ADD --chown=insights:insights tasks                    /go/src/app/tasks
-ADD --chown=insights:insights base                     /go/src/app/base
-ADD --chown=insights:insights manager                  /go/src/app/manager
-ADD --chown=insights:insights VERSION                  /go/src/app/
+COPY --chown=1001:0 dev/kafka/secrets/ca.crt /opt/kafka/
+COPY --chown=1001:0 dev/database/secrets/pgca.crt /opt/postgresql/
+COPY --chown=1001:0 dev/scripts              /go/src/app/dev/scripts
+COPY --chown=1001:0 main.go                  /go/src/app/
+COPY --chown=1001:0 turnpike                 /go/src/app/turnpike
+COPY --chown=1001:0 platform                 /go/src/app/platform
+COPY --chown=1001:0 scripts                  /go/src/app/scripts
+COPY --chown=1001:0 database_admin           /go/src/app/database_admin
+COPY --chown=1001:0 docs                     /go/src/app/docs
+COPY --chown=1001:0 evaluator                /go/src/app/evaluator
+COPY --chown=1001:0 aggregator               /go/src/app/aggregator
+COPY --chown=1001:0 listener                 /go/src/app/listener
+COPY --chown=1001:0 tasks                    /go/src/app/tasks
+COPY --chown=1001:0 base                     /go/src/app/base
+COPY --chown=1001:0 manager                  /go/src/app/manager
+COPY --chown=1001:0 VERSION                  /go/src/app/
 
 RUN go build -v main.go
 
@@ -85,13 +86,10 @@ EXPOSE 8080
 # runtime image with only necessary stuff
 FROM ${RUNIMG} AS runtimeimg
 
-# create insights user
-RUN echo "insights:x:1000:1000::/go:/bin/bash" >>/etc/passwd && \
-    echo "insights:x:1000:insights" >>/etc/group && \
-    mkdir /go && \
-    chown insights:insights /go
+RUN mkdir -m 0775 /go
 
-ENV XDG_CACHE_HOME=/tmp
+ENV HOME=/go \
+    XDG_CACHE_HOME=/tmp
 
 # copy root ca certs so we can access https://logs.us-east-1.amazonaws.com/
 COPY --from=buildimg /etc/pki/tls/certs/ca-bundle.crt /etc/pki/tls/certs/
@@ -101,25 +99,25 @@ COPY --from=buildimg /etc/crypto-policies/ /etc/crypto-policies/
 COPY --from=buildimg /usr/lib64/.lib* /usr/lib64/
 COPY --from=buildimg /usr/lib64/libssl* /usr/lib64/
 COPY --from=buildimg /usr/lib64/ossl-modules/ /usr/lib64/ossl-modules/
-COPY --from=buildimg /usr/bin/pg_repack /usr/bin/
+COPY --from=buildimg --chown=0:0 --chmod=0555 /usr/bin/pg_repack /usr/bin/
 
 # copy libs needed by main
 COPY --from=buildimg /go/lib64/* /lib64/
 
-ADD --chown=insights:insights go.sum                     /go/src/app/
-ADD --chown=insights:insights scripts                    /go/src/app/scripts
-ADD --chown=insights:insights tasks/sql_job/sql          /go/src/app/tasks/sql_job/sql
-ADD --chown=insights:insights database_admin/*.sh        /go/src/app/database_admin/
-ADD --chown=insights:insights database_admin/*.sql       /go/src/app/database_admin/
-ADD --chown=insights:insights database_admin/schema      /go/src/app/database_admin/schema
-ADD --chown=insights:insights database_admin/migrations  /go/src/app/database_admin/migrations
-ADD --chown=insights:insights docs/v3/openapi.json       /go/src/app/docs/v3/
-ADD --chown=insights:insights docs/admin/openapi.json    /go/src/app/docs/admin/
-ADD --chown=insights:insights VERSION                    /go/src/app/
+COPY --chown=1001:0 go.sum                     /go/src/app/
+COPY --chown=1001:0 scripts                    /go/src/app/scripts
+COPY --chown=1001:0 tasks/sql_job/sql          /go/src/app/tasks/sql_job/sql
+COPY --chown=1001:0 database_admin/*.sh        /go/src/app/database_admin/
+COPY --chown=1001:0 database_admin/*.sql       /go/src/app/database_admin/
+COPY --chown=1001:0 database_admin/schema      /go/src/app/database_admin/schema
+COPY --chown=1001:0 database_admin/migrations  /go/src/app/database_admin/migrations
+COPY --chown=1001:0 docs/v3/openapi.json       /go/src/app/docs/v3/
+COPY --chown=1001:0 docs/admin/openapi.json    /go/src/app/docs/admin/
+COPY --chown=1001:0 VERSION                    /go/src/app/
 
-COPY --from=buildimg --chown=insights:insights /go/src/app/main /go/src/app/
+COPY --from=buildimg --chown=1001:0 /go/src/app/main /go/src/app/
 
-USER insights
+USER 1001:0
 WORKDIR /go/src/app
 
 EXPOSE 8080

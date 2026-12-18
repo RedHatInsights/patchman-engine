@@ -1,0 +1,262 @@
+x-app-image: &app-image "patchman-engine-app:${COMPOSE_PROJECT_NAME}"
+
+services:
+  db:
+    image: docker.io/library/postgres:18.7
+    # Stage the mounted key with PostgreSQL's required permissions on every startup.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        install -D -m 0600 -o postgres -g postgres /run/postgres-pg.key /opt/app-root/src/certificates/pg.key
+        exec /usr/local/bin/docker-entrypoint.sh "$$@"
+      - --
+    command: ["postgres"]
+    ports:
+      - "${COMPOSE_PORT_PREFIX:-}5433:5432"
+    env_file:
+      - ./conf/database.env
+    volumes:
+      - ./dev/database/init.sh:/docker-entrypoint-initdb.d/init.sh:ro,z
+      - ./dev/database/custom.conf:/opt/app-root/src/postgresql-cfg/custom.conf:ro,z
+      - ./dev/database/pg_hba.conf:/opt/app-root/pg_hba.conf:ro,z
+      - ./dev/database/secrets/pg.crt:/opt/app-root/src/certificates/pg.crt:ro,z
+      - ./dev/database/secrets/pg.key:/run/postgres-pg.key:ro,z
+
+  kafka:
+    image: docker.io/apache/kafka:4.4.0
+    command: ["/app/entrypoint.sh"]
+    env_file:
+      - ./conf/kafka.env
+    environment:
+      KAFKA_ADVERTISED_LISTENERS: >-
+        PLAINTEXT://kafka:9092,SSL://kafka:9093,PLAINTEXT_HOST://localhost:${COMPOSE_PORT_PREFIX:-}9092,SSL_HOST://localhost:${COMPOSE_PORT_PREFIX:-}9093
+    volumes:
+      - ./dev/kafka/entrypoint.sh:/app/entrypoint.sh:ro
+      - ./dev/kafka/setup.sh:/app/setup.sh:ro
+      - ./dev/kafka/secrets:/etc/kafka/secrets:ro
+    ports:
+      - "${COMPOSE_PORT_PREFIX:-}9092:29092"
+      - "${COMPOSE_PORT_PREFIX:-}9093:29093"
+      - "${COMPOSE_PORT_PREFIX:-}9099:9099"
+    security_opt:
+      - label=disable
+    # https://github.com/wurstmeister/kafka-docker/issues/389#issuecomment-875428899
+    restart: always
+
+  platform:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: *app-image
+    command: ./dev/scripts/docker-compose-entrypoint.sh platform
+    restart: unless-stopped
+    depends_on:
+      - db
+      - kafka
+    ports:
+      - "${COMPOSE_PORT_PREFIX:-}9001:9001"
+      - "${COMPOSE_PORT_PREFIX:-}9005:9005"
+    security_opt:
+      - label=disable
+
+  db_admin:
+    image: *app-image
+    env_file:
+      - ./conf/common.env
+      - ./conf/database_admin.env
+    command: ./database_admin/entrypoint.sh
+    depends_on:
+      - db
+      - platform
+    security_opt:
+      - label=disable
+
+  db_feed:
+    image: *app-image
+    env_file:
+      - ./conf/test.env
+    command: go run ./scripts/feed_db.go
+    depends_on:
+      - db
+      - platform
+    security_opt:
+      - label=disable
+
+  manager:
+    image: *app-image
+    env_file:
+      - ./conf/common.env
+      - ./conf/manager.env
+    command: ./dev/scripts/docker-compose-entrypoint.sh manager
+    ports:
+      - "${COMPOSE_PORT_PREFIX:-}8080:8080"
+      - "${COMPOSE_PORT_PREFIX:-}9080:9080" # metrics
+      - "${COMPOSE_PORT_PREFIX:-}9000:9000" # private port - pprof
+    depends_on:
+      - db
+      - platform
+    security_opt:
+      - label=disable
+
+  listener:
+    image: *app-image
+    env_file:
+      - ./conf/common.env
+      - ./conf/listener.env
+    command: ./dev/scripts/docker-compose-entrypoint.sh listener
+    ports:
+      - "${COMPOSE_PORT_PREFIX:-}8081:8080"
+      - "${COMPOSE_PORT_PREFIX:-}9081:9080" # metrics
+      - "${COMPOSE_PORT_PREFIX:-}9002:9000" # private port - pprof
+    depends_on:
+      - db
+      - platform
+    security_opt:
+      - label=disable
+
+  evaluator_upload:
+    image: *app-image
+    env_file:
+      - ./conf/common.env
+      - ./conf/evaluator_common.env
+      - ./conf/evaluator_upload.env
+    command: ./dev/scripts/docker-compose-entrypoint.sh evaluator
+    ports:
+      - "${COMPOSE_PORT_PREFIX:-}8082:8080"
+      - "${COMPOSE_PORT_PREFIX:-}9003:9000" # private port - pprof
+    depends_on:
+      - db
+      - platform
+    security_opt:
+      - label=disable
+
+  evaluator_recalc:
+    image: *app-image
+    env_file:
+      - ./conf/common.env
+      - ./conf/evaluator_common.env
+      - ./conf/evaluator_recalc.env
+    command: ./dev/scripts/docker-compose-entrypoint.sh evaluator
+    ports:
+      - "${COMPOSE_PORT_PREFIX:-}8084:8080"
+      - "${COMPOSE_PORT_PREFIX:-}9004:9000" # private port - pprof
+    depends_on:
+      - db
+      - platform
+    security_opt:
+      - label=disable
+
+  evaluator_user_evaluation:
+    image: *app-image
+    env_file:
+      - ./conf/common.env
+      - ./conf/evaluator_common.env
+      - ./conf/evaluator_user_evaluation.env
+    command: ./dev/scripts/docker-compose-entrypoint.sh evaluator
+    ports:
+      - "${COMPOSE_PORT_PREFIX:-}8086:8080"
+      - "${COMPOSE_PORT_PREFIX:-}9006:9000" # private port - pprof
+    depends_on:
+      - db
+      - platform
+    security_opt:
+      - label=disable
+
+  aggregator:
+    image: *app-image
+    env_file:
+      - ./conf/common.env
+      - ./conf/aggregator_common.env
+      - ./conf/aggregator.env
+    command: ./dev/scripts/docker-compose-entrypoint.sh aggregator
+    ports:
+      - "${COMPOSE_PORT_PREFIX:-}8087:8080"
+      - "${COMPOSE_PORT_PREFIX:-}9007:9000" # private port - pprof
+    depends_on:
+      - db
+      - platform
+    security_opt:
+      - label=disable
+
+  vmaas_sync:
+    image: *app-image
+    env_file:
+      - ./conf/common.env
+      - ./conf/vmaas_sync.env
+    command: ./dev/scripts/docker-compose-entrypoint.sh job vmaas_sync
+    ports:
+      - "${COMPOSE_PORT_PREFIX:-}8083:8080"
+    restart: on-failure
+    depends_on:
+      - db
+      - kafka
+      - platform
+    security_opt:
+      - label=disable
+
+  admin:
+    image: *app-image
+    env_file:
+      - ./conf/common.env
+      - ./conf/admin_api.env
+    command: ./dev/scripts/docker-compose-entrypoint.sh admin
+    ports:
+      - "${COMPOSE_PORT_PREFIX:-}8085:8080"
+    depends_on:
+      - db
+      - kafka
+      - platform
+    security_opt:
+      - label=disable
+
+  prometheus:
+    image: docker.io/prom/prometheus:v2.50.0
+    volumes:
+      - ./dashboards/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    ports:
+      - "${COMPOSE_PORT_PREFIX:-}9090:9090"
+    restart: unless-stopped
+    profiles:
+      - monitoring
+    security_opt:
+      - label=disable
+
+  grafana:
+    image: docker.io/grafana/grafana:13.4.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        mkdir -p /tmp/patchman-dashboards
+        # Extract the JSON block written by scripts/grafana-json-to-yaml.sh.
+        awk '
+          /^  grafana[.]json: [|]$$/ { dashboard = 1; next }
+          dashboard && /^[^ ]/ { exit }
+          dashboard && /^    / {
+            sub(/^    /, "")
+            gsub(/[$$]datasource/, "Prometheus")
+            print
+          }
+        ' /etc/grafana/patchman-dashboard.yaml > /tmp/patchman-dashboards/patchman-engine.json
+        test -s /tmp/patchman-dashboards/patchman-engine.json
+        exec /run.sh
+    ports:
+      - "${COMPOSE_PORT_PREFIX:-}3000:3000"
+    restart: unless-stopped
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./dashboards/grafana/datasources:/etc/grafana/provisioning/datasources:ro,z
+      - ./dashboards/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro,z
+      - ./dashboards/app-sre/grafana-dashboard-insights-patchman-engine-general.configmap.yaml:/etc/grafana/patchman-dashboard.yaml:ro,z
+    profiles:
+      - monitoring
+
+volumes:
+  grafana-data:
+  prometheus-data:

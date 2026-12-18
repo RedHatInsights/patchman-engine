@@ -1,0 +1,32 @@
+x-prod-app: &prod-app
+  volumes:
+    - ./dev:/go/src/app/dev
+    - ./dev/database/secrets:/opt/postgresql
+    - ./dev/kafka/secrets:/opt/kafka
+
+services:
+  db:
+    volumes:
+      - db-data:/var/lib/pgsql/data
+  platform:
+    build:
+      args:
+        INSTALL_TOOLS: "no"
+      target: runtimeimg
+    env_file:
+      - ./conf/platform.env
+    volumes:
+      - ./:/go/src/app
+  db_admin: *prod-app
+  db_feed: *prod-app
+  manager: *prod-app
+  listener: *prod-app
+  evaluator_upload: *prod-app
+  evaluator_recalc: *prod-app
+  evaluator_user_evaluation: *prod-app
+  aggregator: *prod-app
+  vmaas_sync: *prod-app
+  admin: *prod-app
+
+volumes:
+  db-data:

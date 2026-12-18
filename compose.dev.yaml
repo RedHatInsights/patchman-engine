@@ -1,0 +1,33 @@
+x-dev-app: &dev-app
+  env_file:
+    - ./conf/gorun.env
+  volumes:
+    - ./:/go/src/app
+
+services:
+  db:
+    volumes:
+      - db-data:/var/lib/pgsql/data
+  platform:
+    build:
+      args:
+        INSTALL_TOOLS: "yes"
+      target: buildimg
+    env_file:
+      - ./conf/platform.env
+      - ./conf/gorun.env
+    volumes:
+      - ./:/go/src/app
+  db_admin: *dev-app
+  db_feed: *dev-app
+  manager: *dev-app
+  listener: *dev-app
+  evaluator_upload: *dev-app
+  evaluator_recalc: *dev-app
+  evaluator_user_evaluation: *dev-app
+  aggregator: *dev-app
+  vmaas_sync: *dev-app
+  admin: *dev-app
+
+volumes:
+  db-data:

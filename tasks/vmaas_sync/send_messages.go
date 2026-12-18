@@ -21,6 +21,7 @@ func SendReevaluationMessages(ctx context.Context) error {
 	var err error
 	tx := database.DB(ctx)
 	if tasks.EnabledRepoBasedReeval {
+		configureVmaasClient()
 		inventoryAIDs, err = getCurrentRepoBasedInventoryIDs(tx)
 	} else {
 		inventoryAIDs, err = getAllInventoryIDs(tx)
@@ -29,6 +30,7 @@ func SendReevaluationMessages(ctx context.Context) error {
 		return err
 	}
 
+	configureEvalWriter()
 	defer utils.ObserveSecondsSince(time.Now(), messageSendDuration)
 	err = mqueue.SendMessages(ctx, evalWriter, &inventoryAIDs)
 	if err != nil {

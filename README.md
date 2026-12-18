@@ -19,32 +19,50 @@ System Patch Manager is one of the applications for [console.redhat.com](https:/
 - [Profiling](#profiling)
 
 ## Development environment
-Ensure that you have Go and Podman installed.
+Ensure that you have Go, GNU Make, and either Podman with `podman-compose` or Docker with the `docker compose` plugin installed. The Make targets use `podman-compose` when it is on `PATH`. They use `docker compose` when `podman-compose` is unavailable.
 
 ### Running locally
-Use `podman-compose` (or `docker compose`) to deploy the individual project components and supporting containers that simulate the CMSfR platform and database:
+Build and start the individual project components and supporting containers that simulate the CMSfR platform and database with these commands.
 ~~~bash
-podman-compose up --build # Build images if needed and start containers
-podman-compose down       # Stop and remove containers
+make dev-up
+make dev-down
 ~~~
+To select a provider explicitly, set `COMPOSE_CMD`, for example `make dev-up COMPOSE_CMD='docker compose'`.
+
+For direct Compose use, run `docker compose -f compose.yaml -f compose.dev.yaml up --build -d` or the same command with `podman-compose`.
+Run `make compose-check` to validate all modes. To validate the runtime-image configuration directly, run
+`docker compose -f compose.yaml -f compose.prod.yaml config --quiet`.
+
+#### Run stacks from multiple worktrees
+Compose uses each worktree's directory name for its dev project. If those names resolve to the same project name, export a distinct `COMPOSE_PROJECT_NAME` in each shell.
+For each additional stack, choose a different `COMPOSE_PORT_PREFIX` from `1` through `5` to avoid host port conflicts.
+For example, in a second worktree:
+~~~bash
+export COMPOSE_PORT_PREFIX=1
+make dev-up
+~~~
+With this prefix, the manager is at <http://localhost:18080>, PostgreSQL is on `15433`, and Kafka is on `19092`. Keep the same environment for later Make commands in that worktree. The `dev/scripts` host-side HTTP helpers and `conf/local.env` use the default ports. For a prefixed stack, use the prefixed URLs directly and adjust the ports in any host-run component's environment.
+
+If you have a stack running from before the container naming change, run `make dev-down` or `make test-down` with the previous configuration before starting the updated stack.
 
 #### Run with monitoring
-Use `--profile monitoring` to run local `prometheus` and `grafana`, for example:
+Set the `monitoring` profile when starting and stopping the stack with local Prometheus and Grafana.
 ~~~bash
-podman-compose --profile monitoring up
+COMPOSE_PROFILES=monitoring make dev-up
+COMPOSE_PROFILES=monitoring make dev-down
 ~~~
 Grafana is available at <http://localhost:3000> and Prometheus at <http://localhost:9090>.
 
 #### Run a component in the host OS
-Run a single component in the host OS while running the rest in podman-compose:
+Stop the container for a component before running that component on the host.
 ~~~bash
-podman-compose stop evaluator_upload # stop a single component using podman-compose
+make dev-stop SERVICE=evaluator_upload
 export $(xargs < conf/local.env)
 ./scripts/entrypoint.sh evaluator # (or listener, or manager) run the component in the host OS
 ~~~
 
 ### Local app requests
-When podman-compose is running, use dev shell scripts to test the app:
+When the dev Compose stack is running, use dev shell scripts to test the app.
 ~~~bash
 cd dev/scripts
 ./systems_list.sh         # show systems
@@ -54,25 +72,25 @@ cd dev/scripts
 ~~~
 
 ### Testing and debugging
-A large part of the application functionality is covered with tests; this requires running a test database and mocked services. All of this is encapsulated in the test configuration, which is run using podman-compose. It also includes static code analysis, database migration tests, and a Dockerfile check. It is used to check pull requests too.
+The test suite uses a test database and mocked services. It includes static code analysis and database migration tests. The GitHub Actions workflow also validates the Compose configurations.
 
-Use this command to run the whole test suite:
+Run the whole test suite with:
 ~~~bash
-podman-compose -f docker-compose.test.yml up --build --abort-on-container-exit
+make test
 ~~~
 
-#### Run one or more tests instead
-1. Open `./scripts/go_test.sh` file.
-2. Comment out the line that runs all tests.
-3. Uncomment and modify the last line to specify one or a set of tests.
-4. Run the same command as for the whole suite (from above).
-
-#### Run a single test locally
-After running the entire test suite (without `--abort-on-container-exit` flag), testing platform components (`kafka`, `platform`, `db`) are still up. This is especially useful when fixing a test or adding a new one.
+The test targets load `compose.yaml` and `compose.test.yaml` and append `-test` to the worktree's project name. To run tests alongside another stack, use a distinct `COMPOSE_PORT_PREFIX` for the tests. The test database, Kafka, and platform services remain running after the suite finishes for inspection. Use this command to remove them.
 ~~~bash
-podman-compose -f docker-compose.test.yml up --build --no-start # build images
-podman-compose -f docker-compose.test.yml run test ./scripts/go_test.sh './evaluator -run TestEvaluate' # run "TestEvaluate" test from "evaluator" component
+make test-down
 ~~~
+
+#### Run a single test
+Use this command to run a single test inside the test container.
+~~~bash
+make test-one PKG=./evaluator TEST=TestEvaluate
+~~~
+
+This refreshes the test fixtures before running the requested test. The test stack stays up for `make test-psql` and subsequent test runs.
 
 #### Run tests in VS Code
 A prerequisite is to have the [Go Extension](https://marketplace.visualstudio.com/items?itemName=golang.Go)
@@ -84,27 +102,29 @@ cp .vscode/settings.example.json .vscode/settings.json
 ~~~
 
 #### Access to the dev/test database
-While podman-compose (either dev or test) is running, execute the following to access the database directly:
+After starting the dev stack with `make dev-up`, open a database shell with:
 ~~~bash
-podman exec -it db psql -d patchman -U admin
+make dev-psql
 ~~~
 
-or locally using `psql.sh`, as follows:
+After starting the test services with `make test`, open the test database shell with:
+~~~bash
+make test-psql
+~~~
+
+To connect using the host `psql` client instead, run:
 ~~~bash
 export $(cat conf/local.env conf/database_admin.env | xargs ) 2>/dev/null; ./dev/scripts/psql.sh
 ~~~
 
 #### Kafka control
-Control and inspect the Kafka instance using:
+Use these commands with the dev stack running. The consumer reads from the beginning of the topic until interrupted. The producer reads one record per line from stdin. Open the Kafka shell for other broker commands.
 ~~~bash
-podman-compose exec kafka bash # enter kafka component and run inside:
-/usr/bin/kafka-topics --list --bootstrap-server=kafka:9092 # show created topics
-
-# list all messages sent to a topic
-/usr/bin/kafka-console-consumer --bootstrap-server=kafka:9092 --topic platform.inventory.events --from-beginning
-
-# send debugging message to a topic
-echo '{"id":"00000000-0000-0000-0000-000000000002"}' | /usr/bin/kafka-console-producer --broker-list kafka:9092 --topic patchman.evaluator.upload
+make kafka-topics
+make kafka-consume TOPIC=platform.inventory.events
+echo "{\"id\":\"00000000-0000-0000-0000-000000000002\"}" |
+    make kafka-produce TOPIC=patchman.evaluator.upload
+make kafka-shell
 ~~~
 
 ### OpenAPI docs
@@ -121,11 +141,10 @@ Run this command to update/regenerate OpenAPI source files:
 ~~~
 
 ## Control by private API
-There is a private API accessible only from the `vmaas_sync` container, which allows triggering component routines manually. In a local environment, test it like this:
+There is a private API accessible from the `admin` container. In a local environment call it like this:
 ~~~bash
-podman exec -it patchman-engine_vmaas_sync_1 ./sync.sh         # trigger advisories syncing event.
-podman exec -it patchman-engine_vmaas_sync_1 ./re-calc.sh      # trigger systems recalculation event.
-podman exec -it patchman-engine_vmaas_sync_1 ./caches-check.sh # trigger account caches checking.
+make dev-admin API=/admin/sync      # trigger advisories syncing event.
+make dev-admin API=/admin/re-calc   # trigger systems recalculation event.
 ~~~
 
 ## VMaaS
@@ -133,7 +152,7 @@ This project uses [VMaaS](https://github.com/RedHatInsights/vmaas) for retrievin
 
 ## Monitoring
 Each application component (except for the database) exposes metrics for [Prometheus](https://prometheus.io/)
-on `/metrics` endpoint (see [docker-compose.yml](docker-compose.yml) for ports). Runtime logs can be sent to Amazon
+on `/metrics` endpoint (see [compose.yaml](compose.yaml) for ports). Runtime logs can be sent to Amazon
 CloudWatch if configuration environment variables are set (see [awscloudwatch.go](base/utils/awscloudwatch.go)).
 
 ## Run SonarQube code analysis
@@ -141,7 +160,7 @@ CloudWatch if configuration environment variables are set (see [awscloudwatch.go
 export SONAR_HOST_URL=https://sonar-server
 export SONAR_LOGIN=paste-your-generated-token
 export SONAR_CERT_URL=https://secret-url-to/ca.crt # optional
-podman-compose -f dev/sonar/docker-compose.yml up --build
+podman-compose -f dev/sonar/docker-compose.yml run --rm sonar
 ~~~
 
 ## Update Grafana config map
@@ -155,7 +174,7 @@ The app can be profiled using [/net/http/pprof](https://pkg.go.dev/net/http/ppro
 
 ### Local development
 1. Set `ENABLE_PROFILE=true` in the `conf/common.env`.
-2. Run `podman-compose up --build`.
+2. Run `make dev-up`.
 3. Run `go tool pprof http://localhost:{port}/debug/pprof/{heap|profile|block|mutex}` with:
     - `9000` - manager,
     - `9002` - listener,

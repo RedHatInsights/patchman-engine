@@ -60,8 +60,9 @@ new advisories. It's done via messaging to the `patchman.evaluator.recalc` Kafka
 on updated repositories. In this case only systems paired with updated repositories are selected and sent to
 recalculation. This mode is enabled by setting `ENABLE_REPO_BASED_RE_EVALUATION=true`.
 This component also performs [system culling](../../vmaas_sync/system_culling.go).
-Using container CLI it's possible to manually trigger advisories update (`./scripts/sync.sh`) and systems recalculation
-(`./scripts/re-calc.sh`). See [component environment variables](../../conf/vmaas_sync.env)
+In the local dev stack, use `make dev-admin API=/admin/sync` to update advisories and
+`make dev-admin API=/admin/re-calc` to request system reevaluation.
+See [component environment variables](../../conf/vmaas_sync.env).
 
 - **database** - Stores data about systems, advisories, system advisories and different related data. Detailed
 description of the component and data layout are in [separate page](database.md).

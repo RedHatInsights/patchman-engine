@@ -1,0 +1,46 @@
+x-test-app: &test-app
+  # standard containers don't run during tests
+  # disable them by putting into unused profile
+  profiles: [disabled-app-containers]
+
+services:
+  platform:
+    build:
+      args:
+        INSTALL_TOOLS: "yes"
+      target: buildimg
+    env_file:
+      - ./conf/common.env
+      - ./conf/platform.env
+      - ./conf/gorun.env
+    user: root
+    volumes:
+      - ./:/go/src/app/
+      - ./conf/cdappconfig.json:/go/src/app/conf/cdappconfig.json
+  db_admin: *test-app
+  db_feed: *test-app
+  manager: *test-app
+  listener: *test-app
+  evaluator_upload: *test-app
+  evaluator_recalc: *test-app
+  evaluator_user_evaluation: *test-app
+  aggregator: *test-app
+  vmaas_sync: *test-app
+  admin: *test-app
+  test:
+    image: "patchman-engine-app:${COMPOSE_PROJECT_NAME}"
+    env_file:
+      - ./conf/common.env
+      - ./conf/database.env
+      - ./conf/database_admin.env
+      - ./conf/gorun.env
+      - ./conf/test.env
+    depends_on:
+      - db
+      - platform
+    user: root
+    command: ./scripts/go_test_on_ci.sh
+    volumes:
+      - ./:/go/src/app/
+    security_opt:
+      - label=disable

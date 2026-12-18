@@ -10,7 +10,7 @@ import (
 	"app/base/utils"
 	"app/tasks"
 	"net/http"
-
+	"sync"
 	"time"
 
 	"github.com/pkg/errors"
@@ -23,22 +23,36 @@ var (
 	vmaasPkgListURL  string
 	vmaasReposURL    string
 	vmaasDBChangeURL string
+	vmaasClientOnce  sync.Once
 	evalWriter       mqueue.Writer
+	evalWriterOnce   sync.Once
 )
 
 func Configure() {
 	core.ConfigureApp()
-	vmaasClient = &api.Client{
-		HTTPClient: &http.Client{},
-		Debug:      tasks.UseTraceLevel,
-	}
-	vmaasAddress := utils.FailIfEmpty(utils.CoreCfg.VmaasAddress, "VMAAS_ADDRESS")
-	vmaasErratasURL = vmaasAddress + base.VMaaSAPIPrefix + "/errata"
-	vmaasPkgListURL = vmaasAddress + base.VMaaSAPIPrefix + "/pkglist"
-	vmaasReposURL = vmaasAddress + base.VMaaSAPIPrefix + "/repos"
-	vmaasDBChangeURL = vmaasAddress + base.VMaaSAPIPrefix + "/dbchange"
-	evalTopic := utils.FailIfEmpty(utils.CoreCfg.EvalTopic, "EVAL_TOPIC")
-	evalWriter = mqueue.NewKafkaWriterFromEnv(evalTopic)
+	configureVmaasClient()
+	configureEvalWriter()
+}
+
+func configureVmaasClient() {
+	vmaasClientOnce.Do(func() {
+		vmaasAddress := utils.FailIfEmpty(utils.CoreCfg.VmaasAddress, "VMAAS_ADDRESS")
+		vmaasClient = &api.Client{
+			HTTPClient: &http.Client{},
+			Debug:      tasks.UseTraceLevel,
+		}
+		vmaasErratasURL = vmaasAddress + base.VMaaSAPIPrefix + "/errata"
+		vmaasPkgListURL = vmaasAddress + base.VMaaSAPIPrefix + "/pkglist"
+		vmaasReposURL = vmaasAddress + base.VMaaSAPIPrefix + "/repos"
+		vmaasDBChangeURL = vmaasAddress + base.VMaaSAPIPrefix + "/dbchange"
+	})
+}
+
+func configureEvalWriter() {
+	evalWriterOnce.Do(func() {
+		evalTopic := utils.FailIfEmpty(utils.CoreCfg.EvalTopic, "EVAL_TOPIC")
+		evalWriter = mqueue.NewKafkaWriterFromEnv(evalTopic)
+	})
 }
 
 func runSync() {

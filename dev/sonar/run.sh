@@ -1,23 +1,24 @@
 #!/usr/bin/env bash
 
+set -e
+
+settings_dir=$(mktemp -d /tmp/patchman-sonar.XXXXXX)
+
 # Download and add CA certificate if provided
-if [[ ! -z "$SONAR_CERT_URL" ]]
-then
-   curl $SONAR_CERT_URL -o /CA.crt
-   /usr/lib/jvm/jre-1.8.0/bin/keytool \
-      -keystore /CA.keystore \
-      -import -alias CA \
-      -file /CA.crt \
-      -noprompt -storepass passwd
-   export SONAR_SCANNER_OPTS='-Djavax.net.ssl.trustStore=/CA.keystore -Djavax.net.ssl.trustStorePassword=passwd'
+if [[ -n "$SONAR_CERT_URL" ]]; then
+    curl -fsSL "$SONAR_CERT_URL" -o "$settings_dir/ca.crt"
+    cp "$JAVA_HOME/lib/security/cacerts" "$settings_dir/cacerts"
+    "$JAVA_HOME/bin/keytool" -importcert -noprompt -alias patchman-sonar-ca \
+        -file "$settings_dir/ca.crt" -keystore "$settings_dir/cacerts" -storepass changeit
+    export SONAR_SCANNER_OPTS="${SONAR_SCANNER_OPTS:+$SONAR_SCANNER_OPTS }-Djavax.net.ssl.trustStore=$settings_dir/cacerts -Djavax.net.ssl.trustStorePassword=changeit"
 fi
 
 # Create SonarQube config file using env variables
-echo -e "sonar.projectKey=$PROJECT_KEY" > /sonar-scanner-${SONAR_VERSION}-linux/conf/sonar-scanner.properties
-echo -e "sonar.projectName=$PROJECT_NAME" >> /sonar-scanner-${SONAR_VERSION}-linux/conf/sonar-scanner.properties
-echo -e "sonar.host.url=$SONAR_HOST_URL" >> /sonar-scanner-${SONAR_VERSION}-linux/conf/sonar-scanner.properties
-echo -e "sonar.login=$SONAR_LOGIN" >> /sonar-scanner-${SONAR_VERSION}-linux/conf/sonar-scanner.properties
+cat > "$settings_dir/sonar-scanner.properties" <<EOF
+sonar.projectKey=$PROJECT_KEY
+sonar.projectName=$PROJECT_NAME
+sonar.host.url=$SONAR_HOST_URL
+sonar.login=$SONAR_LOGIN
+EOF
 
-# Do code analysis in mounted folder
-cd /usr/src
-exec /sonar-scanner-${SONAR_VERSION}-linux/bin/sonar-scanner
+exec sonar-scanner "-Dscanner.settings=$settings_dir/sonar-scanner.properties" "$@"
