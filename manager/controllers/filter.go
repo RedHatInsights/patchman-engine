@@ -3,6 +3,7 @@ package controllers
 import (
 	"app/base/database"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/pkg/errors"
@@ -201,12 +202,16 @@ func separateNullFromValues(values []string) (regularValues []string, hasNull bo
 func (t Filters) ToQueryParams() string {
 	parts := make([]string, 0, len(t))
 	for name, v := range t {
-		values := strings.Join(v.Values, ",")
 		if v.Type == TagFilter {
-			parts = append(parts, fmt.Sprintf("tags=%s=%s", name, values))
-		} else {
-			parts = append(parts, fmt.Sprintf("filter[%s]=%s:%s", name, v.Operator, values))
+			if len(v.Values) == 0 {
+				parts = append(parts, "tags="+name)
+			}
+			for _, value := range v.Values {
+				parts = append(parts, fmt.Sprintf("tags=%s=%s", name, url.QueryEscape(value)))
+			}
+			continue
 		}
+		parts = append(parts, fmt.Sprintf("filter[%s]=%s:%s", name, v.Operator, strings.Join(v.Values, ",")))
 	}
 	return strings.Join(parts, "&")
 }
