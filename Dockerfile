@@ -1,8 +1,6 @@
 ARG BUILDIMG=registry.access.redhat.com/ubi10
 ARG RUNIMG=registry.access.redhat.com/ubi10-micro
-FROM ${BUILDIMG} AS buildimg
-
-ARG INSTALL_TOOLS=no
+FROM ${BUILDIMG} AS devimg
 
 # install build, development and test environment
 # UBI10 has no postgresql dnf module. Prefer RHEL repos; fall back to @insights COPR
@@ -35,7 +33,6 @@ ENV GOPATH=/go \
     HOME=/go \
     PATH=$PATH:/go/bin
 
-# now add patchman sources and build app
 # follow Red Hat / OpenShift ecosystem convention and use uid 1001 and gid 0
 RUN install -d -m 0775 -o 1001 -g 0 /go /go/src /go/src/app
 USER 1001:0
@@ -45,15 +42,21 @@ COPY --chown=1001:0 go.mod go.sum     /go/src/app/
 
 RUN go mod download
 
-RUN if [ "$INSTALL_TOOLS" == "yes" ] ; then \
-        go install github.com/swaggo/swag/cmd/swag@v1.16.4 && \
-        go install gotest.tools/gotestsum@v1.13.0 && \
-        curl -sSfL https://golangci-lint.run/install.sh \
-        | sh -s -- -b $(go env GOPATH)/bin v2.15.0 ; \
-    fi
-
 COPY --chown=1001:0 dev/kafka/secrets/ca.crt /opt/kafka/
 COPY --chown=1001:0 dev/database/secrets/pgca.crt /opt/postgresql/
+
+EXPOSE 8080
+
+FROM devimg AS testimg
+
+RUN go install github.com/swaggo/swag/cmd/swag@v1.16.4 && \
+    go install gotest.tools/gotestsum@v1.13.0 && \
+    curl -sSfL https://golangci-lint.run/install.sh \
+    | sh -s -- -b $(go env GOPATH)/bin v2.15.0
+
+FROM devimg AS buildimg
+
+# Dev and test mount the checkout, which keeps their image layers independent of source edits.
 COPY --chown=1001:0 dev/scripts              /go/src/app/dev/scripts
 COPY --chown=1001:0 main.go                  /go/src/app/
 COPY --chown=1001:0 turnpike                 /go/src/app/turnpike
@@ -79,8 +82,6 @@ RUN mkdir -p /go/lib64 && \
     | while read lib ; do \
         ln -v -t /go/lib64/ -s $lib ; \
     done
-
-EXPOSE 8080
 
 # ---------------------------------------
 # runtime image with only necessary stuff

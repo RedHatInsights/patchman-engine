@@ -10,9 +10,7 @@ services:
       - db-data:/var/lib/pgsql/data
   platform:
     build:
-      args:
-        INSTALL_TOOLS: "yes"
-      target: buildimg
+      target: devimg
     env_file:
       - ./conf/platform.env
       - ./conf/gorun.env

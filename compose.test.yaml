@@ -6,9 +6,7 @@ x-test-app: &test-app
 services:
   platform:
     build:
-      args:
-        INSTALL_TOOLS: "yes"
-      target: buildimg
+      target: testimg
     env_file:
       - ./conf/common.env
       - ./conf/platform.env
