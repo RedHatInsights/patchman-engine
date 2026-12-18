@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMain(m *testing.M) {
@@ -327,7 +328,7 @@ func TestAdvisoriesSearchFilter(t *testing.T) {
 
 func TestAdvisoriesTags(t *testing.T) {
 	output := testAdvisories(t, "/?sort=id&tags=ns1/k2=val2")
-	assert.Equal(t, 8, len(output.Data))
+	require.Equal(t, 8, len(output.Data))
 	assert.Equal(t, 1, output.Data[0].Attributes.InstallableSystems)
 	assert.Equal(t, 2, output.Data[0].Attributes.ApplicableSystems)
 	assert.Contains(t, output.Links.First, "?offset=0&limit=20")

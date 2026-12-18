@@ -99,6 +99,12 @@ func TestSystemsTags(t *testing.T) {
 	assert.Equal(t, uuid.MustParse("00000000-0000-0000-0000-000000000001"), output.Data[0].ID)
 }
 
+func TestSystemsTagsEncodedKey(t *testing.T) {
+	output := testSystems(t, "?tags=ns1/k%253D1=val1", 3)
+	require.Len(t, output.Data, 1)
+	assert.Equal(t, uuid.MustParse("00000000-0000-0000-0000-000000000014"), output.Data[0].ID)
+}
+
 func TestSystemsTagsMultiple(t *testing.T) {
 	output := testSystems(t, "?tags=ns1/k3=val4&tags=ns1/k1=val1", 1)
 	assert.Equal(t, 1, len(output.Data))
