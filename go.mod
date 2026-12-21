@@ -7,7 +7,7 @@ require (
 	github.com/XSAM/otelsql v0.41.0
 	github.com/aws/aws-sdk-go v1.55.8
 	github.com/bytedance/sonic v1.15.5
-	github.com/getkin/kin-openapi v0.153.0
+	github.com/getkin/kin-openapi v0.154.0
 	github.com/getsentry/sentry-go v0.50.1
 	github.com/gin-contrib/timeout v1.2.5
 	github.com/gin-gonic/gin v1.12.0
