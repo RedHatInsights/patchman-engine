@@ -192,7 +192,7 @@ func ListCommonNoLimitOffset(tx *gorm.DB, c *gin.Context, filters Filters, opts 
 		HasSystems: &hasSystems,
 	}
 
-	params = append(params, filters.ToQueryParams(), sortQ, searchQ)
+	params = append(params, filters.ToQueryParams(c.QueryArray("tags")), sortQ, searchQ)
 	return tx, &meta, params, nil
 }
 

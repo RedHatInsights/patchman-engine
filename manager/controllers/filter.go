@@ -199,16 +199,14 @@ func separateNullFromValues(values []string) (regularValues []string, hasNull bo
 	return regularValues, false
 }
 
-func (t Filters) ToQueryParams() string {
+func (t Filters) ToQueryParams(tags []string) string {
 	parts := make([]string, 0, len(t))
+	// Parsed filters lose quoting and escapes that affect how the next request is parsed.
+	if len(tags) > 0 {
+		parts = append(parts, url.Values{"tags": tags}.Encode())
+	}
 	for name, v := range t {
 		if v.Type == TagFilter {
-			if len(v.Values) == 0 {
-				parts = append(parts, "tags="+name)
-			}
-			for _, value := range v.Values {
-				parts = append(parts, fmt.Sprintf("tags=%s=%s", name, url.QueryEscape(value)))
-			}
 			continue
 		}
 		parts = append(parts, fmt.Sprintf("filter[%s]=%s:%s", name, v.Operator, strings.Join(v.Values, ",")))

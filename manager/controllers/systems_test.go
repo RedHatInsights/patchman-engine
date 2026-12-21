@@ -105,7 +105,14 @@ func TestSystemsTagsMultiple(t *testing.T) {
 
 func TestSystemsTagsGrouped(t *testing.T) {
 	output := testSystems(t, "?tags=ns1/k3=val3&tags=ns1/k3=val4&tags=ns1/k1=val1", 1)
-	assert.Len(t, output.Data, 2)
+	ids := make([]uuid.UUID, len(output.Data))
+	for i, system := range output.Data {
+		ids[i] = system.ID
+	}
+	assert.ElementsMatch(t, []uuid.UUID{
+		uuid.MustParse("00000000-0000-0000-0000-000000000002"),
+		uuid.MustParse("00000000-0000-0000-0000-000000000003"),
+	}, ids)
 
 	output = testSystems(t, "?tags=ns1/k3=val3&tags=ns1/k3=val4&tags=ns1/k2=val2", 1)
 	if assert.Len(t, output.Data, 1) {
