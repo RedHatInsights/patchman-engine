@@ -6,11 +6,13 @@ import (
 	"bytes"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/bytedance/sonic"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const sapABCFilter = "?filter[system_profile][sap_system]=true&filter[system_profile][sap_sids]=ABC"
@@ -118,6 +120,20 @@ func TestSystemsTagsGrouped(t *testing.T) {
 	if assert.Len(t, output.Data, 1) {
 		assert.Equal(t, uuid.MustParse("00000000-0000-0000-0000-000000000002"), output.Data[0].ID)
 	}
+}
+
+func TestSystemsTagsGroupedPagination(t *testing.T) {
+	first := testSystems(t, "?limit=1&sort=id&tags=ns1/k3=val3&tags=ns1/k3=val4&tags=ns1/k1=val1", 1)
+	require.Len(t, first.Data, 1)
+	assert.Equal(t, uuid.MustParse("00000000-0000-0000-0000-000000000002"), first.Data[0].ID)
+	assert.Equal(t, 2, first.Meta.TotalItems)
+	require.NotNil(t, first.Links.Next)
+
+	second := testSystems(t, strings.TrimPrefix(*first.Links.Next, "/"), 1)
+	require.Len(t, second.Data, 1)
+	assert.Equal(t, uuid.MustParse("00000000-0000-0000-0000-000000000003"), second.Data[0].ID)
+	assert.Equal(t, 2, second.Meta.TotalItems)
+	assert.Nil(t, second.Links.Next)
 }
 
 func TestSystemsTagsUnknown(t *testing.T) {
