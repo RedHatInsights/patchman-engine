@@ -192,7 +192,7 @@ func ListCommonNoLimitOffset(tx *gorm.DB, c *gin.Context, filters Filters, opts 
 		HasSystems: &hasSystems,
 	}
 
-	params = append(params, filters.ToQueryParams(), sortQ, searchQ)
+	params = append(params, filters.ToQueryParams(c.QueryArray("tags")), sortQ, searchQ)
 	return tx, &meta, params, nil
 }
 
@@ -307,13 +307,29 @@ func ParseTag(tag string) (*Tag, error) {
 	return &res, nil
 }
 
-func (t *Tag) ApplyTag(tx *gorm.DB) *gorm.DB {
-	if t == nil {
+func applyTagFilter(tx *gorm.DB, key string, values []string) *gorm.DB {
+	tag, err := ParseTag(key)
+	if err != nil {
 		return tx
 	}
+	match := func() clause.Expression {
+		tagStr, _ := sonic.Marshal([]Tag{*tag})
+		return gorm.Expr("si.tags @> ?::jsonb", tagStr)
+	}
+	if len(values) == 0 {
+		return tx.Where(match())
+	}
 
-	tagStr, _ := sonic.Marshal([]Tag{*t})
-	return tx.Where("si.tags @> ?::jsonb", tagStr)
+	matches := make([]clause.Expression, 0, len(values))
+	for _, value := range values {
+		tag.Value = &value
+		matches = append(matches, match())
+	}
+	// GORM treats a single expression wrapped in clause.Or as OR with the preceding filter.
+	if len(matches) == 1 {
+		return tx.Where(matches[0])
+	}
+	return tx.Where(clause.Or(matches...))
 }
 
 func ParseAllFilters(c *gin.Context, opts ListOpts) (Filters, error) {
@@ -348,19 +364,26 @@ func parseTags(c *gin.Context, filters Filters) error {
 			key = *tag.Namespace + "/" + tag.Key
 		}
 
-		var value []string
-		if value = []string{}; tag.Value != nil {
+		values := []string{}
+		if tag.Value != nil {
+			if existing, ok := filters[key]; ok && existing.Type == TagFilter {
+				// A key-only selection already matches every value.
+				if len(existing.Values) == 0 {
+					continue
+				}
+				values = existing.Values
+			}
 			var val string
 			val, err := strconv.Unquote(*tag.Value)
 			if err != nil {
 				val = *tag.Value
 			}
-			value = strings.Split(val, ",")
+			values = append(values, val)
 		}
 		filters[key] = FilterData{
 			Type:     TagFilter,
 			Operator: "eq",
-			Values:   value,
+			Values:   values,
 		}
 	}
 
@@ -388,16 +411,15 @@ type inventoryClause struct {
 }
 
 // Apply Where clause with tags filter.
-// Workload existence checks (not_nil/nil) use OR logic, all other filters use AND.
+// Tag values within a namespace/key use OR. Distinct tag groups use AND.
+// Workload existence checks (not_nil/nil) use OR logic.
 func ApplyInventoryWhere(filters map[string]FilterData, tx *gorm.DB) (*gorm.DB, bool) {
 	applied := false
 	workloadExpr := []clause.Expression{}
 
 	for key, val := range filters {
 		if val.Type == TagFilter {
-			tagString := key + "=" + strings.Join(val.Values, ",")
-			tag, _ := ParseTag(tagString)
-			tx = tag.ApplyTag(tx)
+			tx = applyTagFilter(tx, key, val.Values)
 			applied = true
 			continue
 		}
