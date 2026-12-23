@@ -95,9 +95,16 @@ func TestTagPagination(t *testing.T) {
 	db, err := gorm.Open(postgres.Open(""), &gorm.Config{DryRun: true, DisableAutomaticPing: true})
 	require.NoError(t, err)
 
-	tags := []string{`ns&one/env+#=""`, "ns&one/env+#=dev+qa&test", `ns/path="a\u002fb"`, "ns&one/k+#", "ns/key+=prod,dev"}
+	// `key` and `value` parts in raw tags are URL-encoded
+	rawTags := []string{
+		"ns&one/env%2B%23=%22%22",
+		"ns&one/env%2B%23=dev%2Bqa%26test",
+		`ns/path=%22a%2Fb%22`,
+		"ns&one/k%2B%23",
+		"ns/key%2B=prod%2Cdev",
+	}
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	c.Request = httptest.NewRequest(http.MethodGet, "/?limit=1&"+url.Values{"tags": tags}.Encode(), nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/?limit=1&"+url.Values{"tags": rawTags}.Encode(), nil)
 	filters := Filters{}
 	require.NoError(t, parseTags(c, filters))
 	_, meta, params, err := ListCommonNoLimitOffset(db, c, filters, ListOpts{DefaultSort: "id"})
@@ -108,11 +115,11 @@ func TestTagPagination(t *testing.T) {
 
 	next, _ := gin.CreateTestContext(httptest.NewRecorder())
 	next.Request = httptest.NewRequest(http.MethodGet, *links.Next, nil)
-	assert.Equal(t, tags, next.QueryArray("tags"))
+	assert.Equal(t, rawTags, next.QueryArray("tags"))
 	nextFilters := Filters{}
 	require.NoError(t, parseTags(next, nextFilters))
 	assert.Equal(t, filters, nextFilters)
-	assert.Equal(t, []string{"", "dev+qa&test"}, nextFilters["ns&one/env+#"].Values)
+	assert.Equal(t, []string{`""`, "dev+qa&test"}, nextFilters["ns&one/env%2B%23"].Values)
 
 	tx, applied := ApplyInventoryWhere(nextFilters, db.Table("system_inventory si"))
 	require.True(t, applied)

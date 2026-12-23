@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/bytedance/sonic"
@@ -279,7 +279,7 @@ func trimQuotes(s string) string {
 	return s
 }
 
-func ParseTag(tag string) (*Tag, error) {
+func ParseTag(tag string, shouldUnescapeKey bool) (*Tag, error) {
 	// trim leading and trailing quote, otherwise we can end up with
 	// e.g. namespace='"insights-client", key="key", val="val'"
 	// when query is tags='insights-client/key=val' which is invalid
@@ -297,7 +297,12 @@ func ParseTag(tag string) (*Tag, error) {
 	} else {
 		res.Namespace = &matches[1]
 	}
-	res.Key = matches[2]
+
+	if key, err := url.QueryUnescape(matches[2]); shouldUnescapeKey && err == nil {
+		res.Key = key
+	} else {
+		res.Key = matches[2]
+	}
 
 	if matches[4] == "" {
 		res.Value = nil
@@ -307,8 +312,8 @@ func ParseTag(tag string) (*Tag, error) {
 	return &res, nil
 }
 
-func applyTagFilter(tx *gorm.DB, key string, values []string) *gorm.DB {
-	tag, err := ParseTag(key)
+func applyTagFilter(tx *gorm.DB, namespaceSlashKey string, values []string) *gorm.DB {
+	tag, err := ParseTag(namespaceSlashKey, true)
 	if err != nil {
 		return tx
 	}
@@ -353,7 +358,7 @@ func ParseAllFilters(c *gin.Context, opts ListOpts) (Filters, error) {
 func parseTags(c *gin.Context, filters Filters) error {
 	tags := c.QueryArray("tags")
 	for _, t := range tags {
-		tag, err := ParseTag(t)
+		tag, err := ParseTag(t, false)
 		if err != nil {
 			utils.LogAndRespBadRequest(c, err, err.Error())
 			return err
@@ -374,7 +379,7 @@ func parseTags(c *gin.Context, filters Filters) error {
 				values = existing.Values
 			}
 			var val string
-			val, err := strconv.Unquote(*tag.Value)
+			val, err := url.QueryUnescape(*tag.Value)
 			if err != nil {
 				val = *tag.Value
 			}
