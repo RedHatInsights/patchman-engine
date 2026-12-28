@@ -9,7 +9,7 @@ require (
 	github.com/bytedance/sonic v1.15.5
 	github.com/getkin/kin-openapi v0.153.0
 	github.com/getsentry/sentry-go v0.50.1
-	github.com/gin-contrib/timeout v1.2.5
+	github.com/gin-contrib/timeout v1.2.6
 	github.com/gin-gonic/gin v1.12.0
 	github.com/gocarina/gocsv v0.0.0-20261129215959-9e826906d645
 	github.com/golang-migrate/migrate/v4 v4.20.1
